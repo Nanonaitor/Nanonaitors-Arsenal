@@ -1,6 +1,6 @@
-# Nanonaitor's Arsenal 2.0.31 — Minecraft 1.12.2
+# Nanonaitor's Arsenal 2.0.32 — Minecraft 1.12.2
 
-Covers 2.0.27 to 2.0.31 (since the last CurseForge file, 2.0.26).
+Covers 2.0.27 to 2.0.32 (since the last CurseForge file, 2.0.26).
 
 ## New
 - Custom materials: add your own weapon materials in the config (Custom Materials), one line each, up to 8. Each adds every enabled weapon in that material, named after it ("Copper Morning Star"), crafted with your ingredient, with the metal tinted your colour. Restart required.
@@ -12,6 +12,7 @@ Covers 2.0.27 to 2.0.31 (since the last CurseForge file, 2.0.26).
 - Tap to hit: a quick click is a normal hit on what you aim at, at any attack cooldown.
 - Hold to charge, release to smash where you look, up or down: on the enemy you aim at, on the floor or a wall (a ground slam with dust and a thud), or a weaker blast in open air. The blast grows with the charge and never passes through walls.
 - While charging, a cracked ring marks where the smash will land and how wide it is.
+- Prefer the old smash? Set Morning Star > aimedSmash to false for the classic flat sweep in front of you (taps and wall checks stay). landingMarker turns the ring off.
 - Right-click works while holding it: chests, doors, levers and villagers can be used, and Ancient Tomes apply. Offhand items such as food are still not used mid-fight.
 
 ## Other weapons

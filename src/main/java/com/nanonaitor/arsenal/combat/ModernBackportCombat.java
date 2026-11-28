@@ -197,11 +197,13 @@ public final class ModernBackportCombat {
             if (direct != null) targets.add(direct);
             float strength = state.strength;
             scale = 0.2F + strength * strength * 0.8F;
-        } else {
+        } else if (ArsenalConfig.morningStar.aimedSmash) {
             SmashImpact impact = smashImpact(player, reach, quarters, luna);
             targets.addAll(impact.targets);
             if (impact.kind == SmashImpact.AIR) scale *= 0.75F;
             spawnSmash(player, impact);
+        } else {
+            targets.addAll(classicSweep(player, reach, quarters, luna));
         }
         boolean hit = false;
         for (EntityLivingBase target : targets) {
@@ -284,6 +286,45 @@ public final class ModernBackportCombat {
         }
         impact.targets.sort(Comparator.comparingDouble(t -> t.getDistanceSq(impact.point.x, impact.point.y, impact.point.z)));
         return impact;
+    }
+
+    /**
+     * The classic (pre-2.0.31) charged smash, for morningStar.aimedSmash = false:
+     * a flat sweep in front of the player, as wide as the charge, within two
+     * blocks up or down, and only targets the player can see.
+     */
+    private static List<EntityLivingBase> classicSweep(EntityPlayerMP player, double reach, int quarters, int luna) {
+        double halfWidth = 2.0D * quarters / 4.0D * (1.0D + .25D * luna);
+        Vec3d eye = player.getPositionEyes(1.0F);
+        Vec3d look = player.getLookVec().normalize();
+        Vec3d horizontal = new Vec3d(look.x, 0, look.z);
+        if (horizontal.lengthSquared() < 0.0001D) horizontal = new Vec3d(0, 0, 1);
+        horizontal = horizontal.normalize();
+        Vec3d right = new Vec3d(-horizontal.z, 0, horizontal.x);
+        List<EntityLivingBase> targets = new ArrayList<>();
+        AxisAlignedBB query = player.getEntityBoundingBox().grow(reach + 2.0D, 1.5D, reach + 2.0D);
+        for (EntityLivingBase target : player.world.getEntitiesWithinAABB(EntityLivingBase.class, query,
+                e -> CombatTargetRules.canHit(player, e))) {
+            Vec3d rel = target.getEntityBoundingBox().getCenter().subtract(eye);
+            double forward = rel.dotProduct(horizontal);
+            double lateral = rel.dotProduct(right);
+            if (forward >= -0.25D && forward <= reach + target.width * 0.5D
+                && Math.abs(lateral) <= halfWidth + target.width * 0.5D
+                && Math.abs(rel.y) <= 2.0D && player.canEntityBeSeen(target)) targets.add(target);
+        }
+        targets.sort(Comparator.comparingDouble(player::getDistanceSq));
+        int forwardSteps = Math.max(1, (int) Math.ceil(reach));
+        int sideSteps = Math.max(1, (int) Math.ceil(halfWidth * 2.0D));
+        for (int f = 1; f <= forwardSteps; f++) {
+            double along = Math.min(reach, f);
+            for (int s = 0; s <= sideSteps; s++) {
+                double lateral = -halfWidth + (halfWidth * 2.0D * s / sideSteps);
+                Vec3d point = eye.add(horizontal.scale(along)).add(right.scale(lateral));
+                player.getServerWorld().spawnParticle(EnumParticleTypes.SWEEP_ATTACK,
+                    point.x, player.posY + 0.75D, point.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+            }
+        }
+        return targets;
     }
 
     /** Smash effects: a sweep burst and crits at the impact; a ground slam kicks up the block's dust. */

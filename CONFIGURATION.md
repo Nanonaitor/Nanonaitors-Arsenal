@@ -1,4 +1,4 @@
-# Arsenal 1.12.2 configuration (2.0.31)
+# Arsenal 1.12.2 configuration (2.0.32)
 
 File: `<Minecraft profile>/config/nanonaitors_arsenal.cfg`.
 In game: **Mods → Nanonaitor's Arsenal → Config**. Settings are grouped by
@@ -24,7 +24,7 @@ launch, keeping your values, and then removed from the file.
 | sounds (client) | volume |
 | stunned | entityBlacklist |
 | materials | venomHit, icedDragonboneHit |
-| morningStar | enabled, fullChargeSeconds, fractureEffects, stunEffects, hitEffects, livingEffects |
+| morningStar | enabled, aimedSmash, landingMarker (client), fullChargeSeconds, fractureEffects, stunEffects, hitEffects, livingEffects |
 | scimitars | enabled, counterMultiplier, counterWindowSeconds, hitEffects |
 | bladeStaff | enabled, reflectEffects, hitEffects |
 | claws | enabled, hitEffects, livingEffects |

@@ -39,6 +39,9 @@ public final class MorningStarAimMarker {
         Minecraft mc = Minecraft.getMinecraft();
         EntityPlayerSP player = mc.player;
         if (player == null || mc.world == null || !(player.getHeldItemMainhand().getItem() instanceof ItemMorningStar)) return;
+        // Only the aimed smash lands at a point; the marker can also be switched off.
+        if (!com.nanonaitor.arsenal.config.ArsenalConfig.morningStar.aimedSmash
+            || !com.nanonaitor.arsenal.config.ArsenalConfig.morningStar.landingMarker) return;
         float charge = ModernWeaponInputHandler.debugMorningCharge >= 0.0F
             ? ModernWeaponInputHandler.debugMorningCharge : ModernWeaponInputHandler.morningCharge(player);
         // Only once the click has become a charge (a tap is a normal hit).

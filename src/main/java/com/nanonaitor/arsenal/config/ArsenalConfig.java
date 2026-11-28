@@ -155,6 +155,12 @@ public final class ArsenalConfig {
         @Config.Comment("Craftable and found as loot. False removes recipes and loot and hides it from Creative; existing items keep working. Restart required.")
         @Config.RequiresMcRestart
         public boolean enabled = true;
+        @Config.Comment({"Charged smash shape. true (default): the smash lands where you look, up or down, on the enemy,",
+            "floor or wall you aim at (a weaker blast in open air). false: the classic smash, a flat sweep in front of you",
+            "that widens with charge. Taps are normal hits either way, and neither hits through walls."})
+        public boolean aimedSmash = true;
+        @Config.Comment("Client-side: while charging, show a cracked ring where the aimed smash will land and how wide it is (only with aimedSmash).")
+        public boolean landingMarker = true;
         @Config.Comment("Seconds required for a Morning Star to reach full charge. Each quarter adds 10% damage and widens the blast.")
         @Config.RangeDouble(min = 0.25D, max = 60.0D)
         public double fullChargeSeconds = 2.0D;
