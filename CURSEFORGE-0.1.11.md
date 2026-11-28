@@ -37,10 +37,23 @@ Install Arsenal on both client and server for multiplayer.
 - Ball and Chain wind-up and throw hits, Battering Ram charges, Sun-War Bulwark bashes and Tartsy dashes no longer hit through walls.
 - Arsenal's special hits now count as attacks for other mods: protection mods (claims, safe zones) can block them, and mods that force critical hits work on them.
 - The Battering Ram no longer charges when you right-click a chest, door, bed, crafting table, villager or other usable thing; it uses it instead. Press again to charge.
-
 - The Blade Staff's splash no longer hits through walls: you need to see the enemy you strike, and the splash only reaches enemies with no solid block between them and it.
 - Bountiful Baubles' Pendant of Wrath (and other mods that react to player hits the same way) now works with Arsenal's special hits: Ball and Chain throws, Battering Ram charges, linked claw strikes, Flail whirls, Morning Star smashes, Scimitar bashes and off-hand strikes, Sun-War Bulwark punches and bashes, and Tartsy dashes. Damage is unchanged.
 - With a shield or Defender in your offhand and an Arsenal weapon in your main hand, right-clicking chests, doors, villagers and other blocks or mobs uses them again. Right-clicking anything else still raises the shield.
+- A free-hand Sun-War Bulwark punch keeps the full strength it was swung with.
+
+#### Contributed by Flankrat
+
+Thank you, Flankrat, for these additions!
+
+- Loot: plain swords and axes in chests and other loot can become a same-tier Arsenal weapon (25% by default), keeping their enchantments and wear. Named or customized loot is never swapped. Set with `worldEquipment.lootIntegration` and `lootReplacementChance`.
+- Heavy weapon recipes: the Silver, Bronze, Steel, Umbrium, Dragonbone, Myrmex and Living Battering Ram and Ball and Chain now use their own material's block instead of an iron block, so they no longer clash with the iron recipes.
+- Recycling: Silver, Bronze, Steel and Umbrium weapons smelt back into ingots or nuggets, and the Blade Staff now smelts back in every tier.
+- JEI: hides Linked Claws, switched-off weapons, tiers whose material no installed mod provides, and books of disabled enchantments.
+- Talents: supported as a level-requirement mod (its Attack skill), alongside JustLevelingFork. Machines and deployers are never level-locked.
+- Mo' Bends: Arsenal's weapon poses (scimitar guard, ram carry, staff, Ball and Chain guard) now show with Mo' Bends installed.
+- RLCombat: a lone off-hand Scimitar no longer hits twice per right-click.
+- Fungal Infection: Spore counts as a parasite mod: its mobs evolve Living weapons, Living Morning Stars and Claws add Spore's Corrosion and Hemorrhage, and a Symbiotic Core turns diamond weapons into Living ones. Set with `compatibility.parasiteMods`.
 
 #### Updating
 
