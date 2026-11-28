@@ -19,6 +19,9 @@ public final class BatteringRamInputHandler {
     private static boolean cameraLocked;
     /** Crashed into a wall: no charge until the use key is let go. */
     private static boolean crashLock;
+    /** The press was meant for a door, chest, villager...: no charge until the use key is let go. */
+    private static boolean interactLock;
+    private static boolean useWasDown;
     private static float lockedYaw;
     private static float lockedPitch;
 
@@ -43,6 +46,29 @@ public final class BatteringRamInputHandler {
             && player.getActiveItemStack() == player.getHeldItemMainhand();
     }
 
+    /**
+     * A right-click aimed at something usable opens or uses it instead of
+     * charging: blocks with a block entity (chests, furnaces, modded machines),
+     * doors, gates, levers, buttons, beds, crafting tables, anvils, and
+     * non-hostile creatures (villagers, horses, pets). Walls and monsters still
+     * start a charge.
+     */
+    private static boolean aimsAtUsable(Minecraft mc) {
+        net.minecraft.util.math.RayTraceResult hit = mc.objectMouseOver;
+        if (hit == null || mc.world == null) return false;
+        if (hit.typeOfHit == net.minecraft.util.math.RayTraceResult.Type.ENTITY) {
+            return hit.entityHit != null && !(hit.entityHit instanceof net.minecraft.entity.monster.IMob);
+        }
+        if (hit.typeOfHit != net.minecraft.util.math.RayTraceResult.Type.BLOCK) return false;
+        net.minecraft.block.state.IBlockState state = mc.world.getBlockState(hit.getBlockPos());
+        net.minecraft.block.Block block = state.getBlock();
+        return block.hasTileEntity(state) || block instanceof net.minecraft.block.BlockDoor
+            || block instanceof net.minecraft.block.BlockTrapDoor || block instanceof net.minecraft.block.BlockFenceGate
+            || block instanceof net.minecraft.block.BlockLever || block instanceof net.minecraft.block.BlockButton
+            || block instanceof net.minecraft.block.BlockBed || block instanceof net.minecraft.block.BlockWorkbench
+            || block instanceof net.minecraft.block.BlockAnvil;
+    }
+
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
@@ -55,12 +81,16 @@ public final class BatteringRamInputHandler {
             return;
         }
         boolean holdingRam = player.getHeldItemMainhand().getItem() instanceof ItemBatteringRam;
-        if (crashLock && !minecraft.gameSettings.keyBindUseItem.isKeyDown()) crashLock = false;
+        boolean useDown = minecraft.gameSettings.keyBindUseItem.isKeyDown();
+        if (crashLock && !useDown) crashLock = false;
+        if (!useDown) interactLock = false;
+        else if (!useWasDown && holdingRam) interactLock = aimsAtUsable(minecraft);
+        useWasDown = useDown;
         boolean hasChargeEnergy = com.nanonaitor.arsenal.combat.BatteringRamCombat.hasChargeEnergy(player);
         boolean canCharge = holdingRam && ArsenalCompatManager.canUseTwoHanded(player)
             && !ShieldUsePriority.requested(player)
             && !com.nanonaitor.arsenal.combat.AbilityUseRules.cooling(player,player.getHeldItemMainhand())
-            && hasChargeEnergy && !crashLock
+            && hasChargeEnergy && !crashLock && !interactLock
             && minecraft.currentScreen == null
             && minecraft.gameSettings.keyBindUseItem.isKeyDown();
         if (!canCharge) {

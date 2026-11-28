@@ -42,7 +42,7 @@ public final class ArsenalConfig {
     // ---- Weapons ------------------------------------------------------------
 
     @Config.LangKey("config.nanonaitors_arsenal.morningStar")
-    @Config.Comment("Morning Star: hold attack to charge, release for a sweeping smash that fractures armour and stuns.")
+    @Config.Comment("Morning Star: tap to hit; hold attack to charge, release to smash where you look (foe, ground or wall). Full charge fractures armour and can stun.")
     public static MorningStar morningStar = new MorningStar();
 
     @Config.LangKey("config.nanonaitors_arsenal.scimitars")
@@ -155,7 +155,7 @@ public final class ArsenalConfig {
         @Config.Comment("Craftable and found as loot. False removes recipes and loot and hides it from Creative; existing items keep working. Restart required.")
         @Config.RequiresMcRestart
         public boolean enabled = true;
-        @Config.Comment("Seconds required for a Morning Star to reach full charge. Each quarter adds 10% damage and widens the sweep.")
+        @Config.Comment("Seconds required for a Morning Star to reach full charge. Each quarter adds 10% damage and widens the blast.")
         @Config.RangeDouble(min = 0.25D, max = 60.0D)
         public double fullChargeSeconds = 2.0D;
         @Config.Comment({"Applied by charged smashes: armour fracture that stacks with each hit.", EFFECT_FORMAT})

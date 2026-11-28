@@ -128,11 +128,10 @@ public final class ModernWeaponInputHandler {
                 // let the Defender take the use key (see raiseDefenderOverWeapon)
             } else if (player.getHeldItemOffhand().getItem() instanceof ItemShield) {
                 if (morning) cancelMorningCharge(player);
-            } else if (!(player.getHeldItemOffhand().getItem() instanceof ItemScimitar)
-                && !appliesToMainHand(player.getHeldItemOffhand())) {
-                event.setCanceled(true);
-                return;
             }
+            // Anything else in the offhand: the click still reaches vanilla, so chests,
+            // doors, levers and villagers work; only the offhand item's own use is
+            // blocked (ModernBackportCombat.morningStarOffhandUse).
         }
         if (event.getButton() == 1) {
             boolean ballWinding = player.getHeldItemMainhand().getItem() instanceof ItemBallAndChain
@@ -154,13 +153,9 @@ public final class ModernWeaponInputHandler {
             && "quark:ancient_tome".equals(offhand.getItem().getRegistryName().toString());
     }
 
-    /** Pose capture tool only: whether a right-click with this loadout would be swallowed. */
+    /** Pose capture tool only: Arsenal no longer swallows right-clicks with a Morning Star. */
     public static boolean debugMorningStarBlocksRightClick(EntityPlayerSP player) {
-        net.minecraft.item.ItemStack off = player.getHeldItemOffhand();
-        return player.getHeldItemMainhand().getItem() instanceof ItemMorningStar
-            && !com.nanonaitor.arsenal.combat.AbilityUseRules.defender(off)
-            && !(off.getItem() instanceof ItemShield) && !(off.getItem() instanceof ItemScimitar)
-            && !appliesToMainHand(off);
+        return false;
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
@@ -361,9 +356,10 @@ public final class ModernWeaponInputHandler {
     }
 
     private static void beginMorning(EntityPlayerSP player) {
+        // No cooldown gate: a quick click is a normal (cooldown-scaled) hit;
+        // holding it charges the smash.
         if (morning || Minecraft.getMinecraft().currentScreen != null
-            || isUsingShield(player)
-            || player.getCooledAttackStrength(0.5F) < 0.95F) return;
+            || isUsingShield(player)) return;
         morning = true;
         morningStarted = player.world.getTotalWorldTime();
         heartbeat = morningStarted;

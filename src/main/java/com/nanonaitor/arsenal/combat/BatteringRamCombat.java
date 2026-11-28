@@ -372,7 +372,7 @@ public final class BatteringRamCombat {
                 .grow(0.7D, 0.4D, 0.7D),
             // canHit checks isDead, not isEntityAlive(): MmmMmmMmmMmm's training
             // dummy reports itself as not alive even though it accepts damage.
-            target -> CombatTargetRules.canHit(player, target)
+            target -> CombatTargetRules.canHit(player, target) && player.canEntityBeSeen(target)
                 && !state.hitEntities.contains(target.getEntityId()));
         float baseDamage = (float) player.getEntityAttribute(
             SharedMonsterAttributes.ATTACK_DAMAGE).getAttributeValue();
@@ -381,8 +381,9 @@ public final class BatteringRamCombat {
                 stack, target.getCreatureAttribute());
             boolean magic=com.nanonaitor.arsenal.config.ContentSwitches
                 .enabledEnchantmentLevel(ModContent.MAGIC_LOG,stack)>0;
-            if (target.attackEntityFrom(magic?DamageSource.MAGIC:DamageSource.causePlayerDamage(player),
-                baseDamage * state.damageMultiplier + enchantmentDamage)) {
+            float arsenalHit = com.nanonaitor.arsenal.compat.CritEventCompat.beginHit(player, target);
+            if (arsenalHit >= 0.0F && target.attackEntityFrom(magic?DamageSource.MAGIC:DamageSource.causePlayerDamage(player),
+                (baseDamage * state.damageMultiplier + enchantmentDamage) * arsenalHit)) {
                 state.hitEntities.add(target.getEntityId());
                 // Charge hits shove hard; Knockback adds its usual 0.5 per level.
                 target.knockBack(player, 1.5F + 0.5F * EnchantmentHelper.getEnchantmentLevel(

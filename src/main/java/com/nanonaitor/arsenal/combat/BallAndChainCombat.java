@@ -281,7 +281,7 @@ public final class BallAndChainCombat {
         AxisAlignedBB search = sweptBox(start, end, 0.7D, 1.0D);
         List<EntityLivingBase> targets = player.world.getEntitiesWithinAABB(
             EntityLivingBase.class, search,
-            target -> isValidTarget(player, target));
+            target -> isValidTarget(player, target) && clearPath(player, start, target));
         targets.sort(Comparator.comparingDouble(target -> target.getDistanceSq(start.x,
             start.y, start.z)));
         float baseDamage = (float) player.getEntityAttribute(
@@ -354,7 +354,8 @@ public final class BallAndChainCombat {
         AxisAlignedBB search = sweptBox(from, to, hitRadius(state.charge), hitRadius(state.charge));
         List<EntityLivingBase> targets = player.world.getEntitiesWithinAABB(
             EntityLivingBase.class, search,
-            target -> isValidTarget(player, target) && !already.contains(target.getEntityId()));
+            target -> isValidTarget(player, target) && !already.contains(target.getEntityId())
+                && clearPath(player, from, target));
         targets.sort(Comparator.comparingDouble(target -> target.getDistanceSq(from.x,
             from.y, from.z)));
         boolean hit = false;
@@ -388,6 +389,11 @@ public final class BallAndChainCombat {
         }
     }
 
+    /** No hits through walls: nothing solid between the ball and the target's middle. */
+    private static boolean clearPath(EntityPlayer player, Vec3d from, EntityLivingBase target) {
+        return player.world.rayTraceBlocks(from, target.getEntityBoundingBox().getCenter(), false, true, false) == null;
+    }
+
     private static boolean applyHit(EntityPlayerMP player, EntityLivingBase target,
                                     ItemStack weapon, float damage, float knockback,
                                     Vec3d direction, boolean ignoreCurrentIFrames) {
@@ -407,7 +413,8 @@ public final class BallAndChainCombat {
         }
         boolean damaged = false;
         try {
-            damaged = target.attackEntityFrom(DamageSource.causePlayerDamage(player), damage);
+            float arsenalHit = com.nanonaitor.arsenal.compat.CritEventCompat.beginHit(player, target);
+            damaged = arsenalHit >= 0.0F && target.attackEntityFrom(DamageSource.causePlayerDamage(player), damage * arsenalHit);
         } finally {
             // Do not leave temporary adaptation/i-frame changes behind if another
             // mod throws from its damage hook. Do not swallow or retry damage.

@@ -78,8 +78,9 @@ public final class FlailCombat {
         for (EntityLivingBase target : targets) {
             float enchantmentDamage = EnchantmentHelper.getModifierForCreature(
                 weapon, target.getCreatureAttribute());
-            if (!target.attackEntityFrom(DamageSource.causePlayerDamage(player),
-                baseDamage + enchantmentDamage)) {
+            float arsenalHit = com.nanonaitor.arsenal.compat.CritEventCompat.beginHit(player, target);
+            if (arsenalHit < 0.0F || !target.attackEntityFrom(DamageSource.causePlayerDamage(player),
+                (baseDamage + enchantmentDamage) * arsenalHit)) {
                 continue;
             }
             hitAnything = true;

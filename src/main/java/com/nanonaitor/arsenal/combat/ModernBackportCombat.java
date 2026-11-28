@@ -74,6 +74,24 @@ public final class ModernBackportCombat {
         else if (action == ModernWeaponControlMessage.BULWARK_ATTACK) bulwarkAttack(player);
     }
 
+    /**
+     * With a Morning Star in the main hand, the offhand item is not used (no
+     * eating, throwing or bow draws mid-fight) unless it is a shield, Defender,
+     * scimitar or Ancient Tome. Block and entity interactions are untouched, so
+     * chests, doors and villagers still work.
+     */
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public static void morningStarOffhandUse(net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickItem event) {
+        EntityPlayer player = event.getEntityPlayer();
+        if (event.getHand() != EnumHand.OFF_HAND || !(player.getHeldItemMainhand().getItem() instanceof ItemMorningStar)) return;
+        ItemStack off = player.getHeldItemOffhand();
+        if (off.isEmpty() || AbilityUseRules.defender(off) || off.getItem() instanceof ItemShield
+            || off.getItem() instanceof ItemScimitar
+            || (off.getItem().getRegistryName() != null && "quark:ancient_tome".equals(off.getItem().getRegistryName().toString()))) return;
+        event.setCanceled(true);
+        event.setCancellationResult(net.minecraft.util.EnumActionResult.FAIL);
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void cancelMorningVanillaAttack(AttackEntityEvent event) {
         if (com.nanonaitor.arsenal.combat.AttackProbe.isAreaProbe(event)) return; // e.g. Callable Horses' area check
@@ -129,8 +147,8 @@ public final class ModernBackportCombat {
         long now = player.world.getTotalWorldTime();
         MorningState state = MORNING.get(player);
         if (state == null) {
-            if (player.getCooledAttackStrength(0.5F) < 0.95F) return;
             state = new MorningState(now);
+            state.strength = player.getCooledAttackStrength(0.5F);
             MORNING.put(player, state);
             player.setActiveHand(EnumHand.MAIN_HAND);
         }
@@ -148,6 +166,9 @@ public final class ModernBackportCombat {
             && player.getActiveItemStack().getItem() instanceof ItemShield;
     }
 
+    /** A Morning Star click released within this many ticks (0.25 s) is a tap: a normal hit. */
+    public static final int TAP_TICKS = 5;
+
     private static void releaseMorning(EntityPlayerMP player) {
         MorningState state = MORNING.remove(player);
         if (state == null) return;
@@ -158,49 +179,37 @@ public final class ModernBackportCombat {
         }
         ItemMorningStar item = (ItemMorningStar) stack.getItem();
         long elapsed = Math.max(0L, player.world.getTotalWorldTime() - state.started);
-        int quarters = Math.min(4, (int)Math.floor(elapsed * 4.0D / chargeTicks(stack)));
+        // Released within TAP_TICKS: a normal hit. Held longer: at least a first-quarter smash.
+        int quarters = elapsed < TAP_TICKS ? 0
+            : Math.max(1, Math.min(4, (int)Math.floor(elapsed * 4.0D / chargeTicks(stack))));
         boolean full = quarters >= 4;
         float multiplier = 1.0F + quarters * 0.10F;
         double reach = player.getEntityAttribute(EntityPlayer.REACH_DISTANCE).getAttributeValue();
         int luna=com.nanonaitor.arsenal.config.ContentSwitches
             .enabledEnchantmentLevel(ModContent.LUNA,stack);
-        double halfWidth = 2.0D * quarters / 4.0D * (1.0D+.25D*luna);
-        Vec3d eye = player.getPositionEyes(1.0F);
-        Vec3d look = player.getLookVec().normalize();
-        Vec3d horizontal = new Vec3d(look.x, 0, look.z);
-        if (horizontal.lengthSquared() < 0.0001D) horizontal = new Vec3d(0, 0, 1);
-        horizontal = horizontal.normalize();
-        Vec3d right = new Vec3d(-horizontal.z, 0, horizontal.x);
+        float base = (float)player.getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).getAttributeValue();
         List<EntityLivingBase> targets = new ArrayList<>();
+        float scale = multiplier;
         if (quarters == 0) {
-            // An instant click is a normal three-dimensional weapon strike.
-            // This preserves aiming above and below the player instead of
-            // forcing the charged attack's horizontal sweep plane.
+            // A tap is a normal hit on what the player aims at, scaled by the
+            // attack cooldown like a vanilla swing (so quick clicks still land).
             EntityLivingBase direct = aimedTarget(player, reach);
             if (direct != null) targets.add(direct);
+            float strength = state.strength;
+            scale = 0.2F + strength * strength * 0.8F;
         } else {
-            AxisAlignedBB query = player.getEntityBoundingBox().grow(
-                reach + 2.0D, 1.5D, reach + 2.0D);
-            for (EntityLivingBase target : player.world.getEntitiesWithinAABB(
-                    EntityLivingBase.class, query,
-                    e -> CombatTargetRules.canHit(player, e))) {
-                Vec3d rel = target.getEntityBoundingBox().getCenter().subtract(eye);
-                double forward = rel.dotProduct(horizontal);
-                double lateral = rel.dotProduct(right);
-                if (forward >= -0.25D && forward <= reach + target.width * 0.5D
-                    && Math.abs(lateral) <= halfWidth + target.width * 0.5D
-                    && Math.abs(rel.y) <= 2.0D && player.canEntityBeSeen(target)) targets.add(target);
-            }
-            targets.sort(Comparator.comparingDouble(player::getDistanceSq));
+            SmashImpact impact = smashImpact(player, reach, quarters, luna);
+            targets.addAll(impact.targets);
+            if (impact.kind == SmashImpact.AIR) scale *= 0.75F;
+            spawnSmash(player, impact);
         }
-        spawnMorningSweep(player, eye, horizontal, right, reach, halfWidth);
-        float base = (float)player.getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).getAttributeValue();
         boolean hit = false;
         for (EntityLivingBase target : targets) {
             if (!CombatTargetRules.canHit(player, target)) continue;
             float damage = (base + EnchantmentHelper.getModifierForCreature(stack,
-                target.getCreatureAttribute())) * multiplier;
-            if (target.attackEntityFrom(DamageSource.causePlayerDamage(player), damage)) {
+                target.getCreatureAttribute())) * scale;
+            float arsenalHit = com.nanonaitor.arsenal.compat.CritEventCompat.beginHit(player, target);
+            if (arsenalHit >= 0.0F && target.attackEntityFrom(DamageSource.causePlayerDamage(player), damage * arsenalHit)) {
                 hit = true;
                 WeaponHits.applyHitEnchantments(player, target);
                 WeaponHits.applyFireAspect(player, target);
@@ -219,21 +228,85 @@ public final class ModernBackportCombat {
         player.resetCooldown();
     }
 
-    private static void spawnMorningSweep(EntityPlayerMP player, Vec3d eye,
-                                          Vec3d forward, Vec3d right,
-                                          double reach, double halfWidth) {
-        if (halfWidth <= 0.0D) return;
-        int forwardSteps = Math.max(1, (int)Math.ceil(reach));
-        int sideSteps = Math.max(1, (int)Math.ceil(halfWidth * 2.0D));
-        for (int f = 1; f <= forwardSteps; f++) {
-            double along = Math.min(reach, f);
-            for (int s = 0; s <= sideSteps; s++) {
-                double lateral = -halfWidth + (halfWidth * 2.0D * s / sideSteps);
-                Vec3d point = eye.add(forward.scale(along)).add(right.scale(lateral));
-                player.getServerWorld().spawnParticle(EnumParticleTypes.SWEEP_ATTACK,
-                    point.x, player.posY + 0.75D, point.z, 1,
-                    0.0D, 0.0D, 0.0D, 0.0D);
-            }
+    /**
+     * Where a charged Morning Star smash lands: along the player's view (up or
+     * down), at the first enemy or block within reach, or at full reach in open
+     * air. Everything within the blast radius that the impact can reach without
+     * passing through a block is hit.
+     */
+    public static final class SmashImpact {
+        public static final int ENTITY = 0, BLOCK = 1, AIR = 2;
+        public final int kind;
+        public final Vec3d point;
+        public final double radius;
+        public final net.minecraft.block.state.IBlockState block;
+        /** The struck block face (BLOCK impacts), else UP. */
+        public net.minecraft.util.EnumFacing face = net.minecraft.util.EnumFacing.UP;
+        public final List<EntityLivingBase> targets = new ArrayList<>();
+
+        SmashImpact(int kind, Vec3d point, double radius, net.minecraft.block.state.IBlockState block) {
+            this.kind = kind; this.point = point; this.radius = radius; this.block = block;
+        }
+    }
+
+    public static SmashImpact smashImpact(EntityPlayer player, double reach, int quarters, int luna) {
+        Vec3d eye = player.getPositionEyes(1.0F);
+        Vec3d look = player.getLookVec().normalize();
+        Vec3d far = eye.add(look.scale(reach));
+        net.minecraft.util.math.RayTraceResult blockHit = player.world.rayTraceBlocks(eye, far, false, true, false);
+        double blockAlong = blockHit == null ? Double.MAX_VALUE : blockHit.hitVec.distanceTo(eye);
+        EntityLivingBase aimed = aimedTarget(player, Math.min(reach, blockAlong));
+        double radius = (1.0D + 2.0D * quarters / 4.0D) * (1.0D + .25D * luna);
+        SmashImpact impact;
+        if (aimed != null) {
+            impact = new SmashImpact(SmashImpact.ENTITY, aimed.getEntityBoundingBox().getCenter(), radius, null);
+        } else if (blockHit != null) {
+            // Slightly in front of the struck face, so the blast is not inside the block.
+            Vec3d at = blockHit.hitVec.subtract(look.scale(0.15D));
+            impact = new SmashImpact(SmashImpact.BLOCK, at, radius, player.world.getBlockState(blockHit.getBlockPos()));
+            if (blockHit.sideHit != null) impact.face = blockHit.sideHit;
+        } else {
+            impact = new SmashImpact(SmashImpact.AIR, far, radius * 0.6D, null);
+        }
+        double r = impact.radius;
+        for (EntityLivingBase target : player.world.getEntitiesWithinAABB(EntityLivingBase.class,
+                new AxisAlignedBB(impact.point, impact.point).grow(r + 1.0D),
+                e -> CombatTargetRules.canHit(player, e))) {
+            AxisAlignedBB box = target.getEntityBoundingBox();
+            Vec3d nearest = new Vec3d(
+                Math.max(box.minX, Math.min(impact.point.x, box.maxX)),
+                Math.max(box.minY, Math.min(impact.point.y, box.maxY)),
+                Math.max(box.minZ, Math.min(impact.point.z, box.maxZ)));
+            if (nearest.squareDistanceTo(impact.point) > r * r) continue;
+            // The blast does not pass through blocks.
+            if (target != aimed && player.world.rayTraceBlocks(impact.point, box.getCenter(), false, true, false) != null) continue;
+            impact.targets.add(target);
+        }
+        impact.targets.sort(Comparator.comparingDouble(t -> t.getDistanceSq(impact.point.x, impact.point.y, impact.point.z)));
+        return impact;
+    }
+
+    /** Smash effects: a sweep burst and crits at the impact; a ground slam kicks up the block's dust. */
+    private static void spawnSmash(EntityPlayerMP player, SmashImpact impact) {
+        net.minecraft.world.WorldServer world = player.getServerWorld();
+        Vec3d p = impact.point;
+        world.spawnParticle(EnumParticleTypes.SWEEP_ATTACK, p.x, p.y, p.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+        int ring = (int) Math.ceil(impact.radius * 6.0D);
+        for (int i = 0; i < ring; i++) {
+            double a = i * Math.PI * 2.0D / ring;
+            world.spawnParticle(EnumParticleTypes.CRIT, p.x + Math.cos(a) * impact.radius, p.y,
+                p.z + Math.sin(a) * impact.radius, 1, 0.0D, 0.05D, 0.0D, 0.05D);
+        }
+        if (impact.kind == SmashImpact.BLOCK && impact.block != null
+            && impact.block.getRenderType() != net.minecraft.util.EnumBlockRenderType.INVISIBLE) {
+            world.spawnParticle(EnumParticleTypes.BLOCK_DUST, p.x, p.y, p.z, 24,
+                impact.radius * 0.35D, 0.1D, impact.radius * 0.35D, 0.15D,
+                net.minecraft.block.Block.getStateId(impact.block));
+            net.minecraft.block.SoundType sound = impact.block.getBlock().getSoundType(
+                impact.block, world, new net.minecraft.util.math.BlockPos(p), player);
+            world.playSound(null, p.x, p.y, p.z, sound.getBreakSound(), SoundCategory.PLAYERS,
+                1.0F, sound.getPitch() * 0.6F);
+            world.playSound(null, p.x, p.y, p.z, SoundEvents.ENTITY_GENERIC_BIG_FALL, SoundCategory.PLAYERS, 0.9F, 0.7F);
         }
     }
 
@@ -270,7 +343,8 @@ public final class ModernBackportCombat {
         if (entity instanceof EntityLivingBase && CombatTargetRules.canHit(player, (EntityLivingBase)entity)) {
             EntityLivingBase target = (EntityLivingBase)entity;
             float damage = com.nanonaitor.arsenal.compat.ScimitarAttackBridge.bashDamage(player, target);
-            if (target.attackEntityFrom(new net.minecraft.util.EntityDamageSource("arsenal_scimitar_bash",player), damage)) {
+            float arsenalHit = com.nanonaitor.arsenal.compat.CritEventCompat.beginHit(player, target);
+            if (arsenalHit >= 0.0F && target.attackEntityFrom(new net.minecraft.util.EntityDamageSource("arsenal_scimitar_bash",player), damage * arsenalHit)) {
                 com.nanonaitor.arsenal.compat.ScimitarAttackBridge.bashEnchantments(player,target);
                 main.getItem().hitEntity(main, target, player);
                 off.getItem().hitEntity(off, target, player);
@@ -402,7 +476,10 @@ public final class ModernBackportCombat {
             if (along < 0 || along > reach) continue;
             double sideSq = rel.subtract(look.scale(along)).lengthSquared();
             double radius = 0.75D + target.width * 0.5D;
-            if (sideSq <= radius * radius && along < bestAlong) { best = target; bestAlong = along; }
+            if (sideSq <= radius * radius && along < bestAlong
+                && player.world.rayTraceBlocks(eye, target.getEntityBoundingBox().getCenter(), false, true, false) == null) {
+                best = target; bestAlong = along;
+            }
         }
         return best;
     }
@@ -424,10 +501,15 @@ public final class ModernBackportCombat {
         if (!(stack.getItem() instanceof ItemSunWarBulwark) || !player.getHeldItemMainhand().isEmpty()
             || player.getCooledAttackStrength(0.5F) < 0.95F) return;
         EntityLivingBase target = aimedTarget(player, reach(player));
+        // Strength before the swing: swinging the off hand restarts the attack cooldown.
+        float charge = WeaponHits.chargeMultiplier(player);
         player.swingArm(EnumHand.OFF_HAND);
         if (target != null) {
-            float damage = ShieldCombat.armorScaledDamage(player) * WeaponHits.chargeMultiplier(player);
-            if (target.attackEntityFrom(DamageSource.causePlayerDamage(player), damage))
+            float damage = ShieldCombat.armorScaledDamage(player) * charge;
+            float arsenalHit = com.nanonaitor.arsenal.compat.CritEventCompat.beginHit(player, target);
+            // The Bulwark's damage rule recomputes the hit at damage time: hand it this punch's numbers.
+            if (arsenalHit >= 0.0F) ShieldCombat.notePunch(player, target, charge * arsenalHit);
+            if (arsenalHit >= 0.0F && target.attackEntityFrom(DamageSource.causePlayerDamage(player), damage * arsenalHit))
                 stack.damageItem(1, player);
         }
         player.resetCooldown();
@@ -435,6 +517,8 @@ public final class ModernBackportCombat {
 
     private static final class MorningState {
         final long started; long heartbeat; boolean chimed;
+        /** Attack cooldown when the button went down: scales a tap like a vanilla hit. */
+        float strength = 1.0F;
         MorningState(long now) { started = heartbeat = now; }
     }
 }

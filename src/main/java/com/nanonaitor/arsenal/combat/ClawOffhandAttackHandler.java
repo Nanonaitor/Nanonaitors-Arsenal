@@ -81,7 +81,8 @@ public final class ClawOffhandAttackHandler {
         }
         boolean hit;
         try {
-            hit = target.attackEntityFrom(DamageSource.causePlayerDamage(player), damage);
+            float arsenalHit = com.nanonaitor.arsenal.compat.CritEventCompat.beginHit(player, target);
+            hit = arsenalHit >= 0.0F && target.attackEntityFrom(DamageSource.causePlayerDamage(player), damage * arsenalHit);
         } finally {
             if (hideLinkedForRlCombat) {
                 player.inventory.offHandInventory.set(0, linked);

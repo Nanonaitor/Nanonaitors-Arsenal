@@ -53,8 +53,9 @@ public final class ItemMorningStar extends ItemArsenalWeapon {
     @Override
     public void addInformation(ItemStack stack, World world, List<String> tooltip, ITooltipFlag flag) {
         if (!ArsenalTooltip.begin(tooltip, TextFormatting.GOLD,
-                "Hold attack to charge for a stronger sweeping hit.")) return;
-        tooltip.add(TextFormatting.GRAY + "Charge increases damage and sweep width.");
+                "Tap to hit; hold attack to charge a smash.")) return;
+        tooltip.add(TextFormatting.GRAY + "The smash lands where you look: on a foe, the ground or a wall.");
+        tooltip.add(TextFormatting.GRAY + "Charge increases damage and blast size.");
         String effects = ConfiguredEffects.displayNames(combine(
             ArsenalConfig.morningStar.fractureEffects, ArsenalConfig.morningStar.stunEffects));
         if (!effects.isEmpty()) tooltip.add(TextFormatting.GRAY + "Full charge applies: " + effects + ".");

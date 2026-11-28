@@ -260,12 +260,22 @@ public final class DoubleBladedScimitarCombat {
                     EntityLivingBase.class, primary.getEntityBoundingBox().grow(radius),
                     entity -> entity != primary && entity.isEntityAlive()
                         && entity.getDistanceSq(primary) <= radius * radius
-                        && CombatTargetRules.canSplash(attacker, entity))) {
+                        && CombatTargetRules.canSplash(attacker, entity)
+                        // No sweeping through walls: the wielder must see it, and nothing
+                        // solid may stand between the struck target and it.
+                        && attacker.canEntityBeSeen(entity) && clearPath(primary, entity))) {
                 nearby.attackEntityFrom(DamageSource.causePlayerDamage(attacker), event.getAmount());
             }
         } finally {
             AOE_DAMAGE.set(Boolean.FALSE);
         }
+    }
+
+    /** No solid block between the two entities' middles. */
+    private static boolean clearPath(Entity from, Entity to) {
+        net.minecraft.util.math.Vec3d a = new net.minecraft.util.math.Vec3d(from.posX, from.posY + from.height * 0.5D, from.posZ);
+        net.minecraft.util.math.Vec3d b = new net.minecraft.util.math.Vec3d(to.posX, to.posY + to.height * 0.5D, to.posZ);
+        return from.world.rayTraceBlocks(a, b, false, true, false) == null;
     }
 
     private static boolean isDirectMelee(DamageSource source) {

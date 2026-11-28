@@ -338,9 +338,10 @@ public final class ShieldCombat {
         }
         AxisAlignedBB area = player.getEntityBoundingBox().grow(0.65D, 0.35D, 0.65D);
         for (EntityLivingBase target : player.world.getEntitiesWithinAABB(
-                EntityLivingBase.class, area, e -> CombatTargetRules.canHit(player, e))) {
+                EntityLivingBase.class, area, e -> CombatTargetRules.canHit(player, e) && player.canEntityBeSeen(e))) {
             if (!dash.hit.add(target.getEntityId())) continue;
-            if (target.attackEntityFrom(new EntityDamageSource("tartsy_dash", player), 2.0F)) {
+            float arsenalHit = com.nanonaitor.arsenal.compat.CritEventCompat.beginHit(player, target);
+            if (arsenalHit >= 0.0F && target.attackEntityFrom(new EntityDamageSource("tartsy_dash", player), 2.0F * arsenalHit)) {
                 if (ModContent.STUNNED != null)
                     com.nanonaitor.arsenal.config.ConfiguredEffects.apply(target,
                         com.nanonaitor.arsenal.config.ArsenalConfig.tartsyShield.dashEffects, 20, 0);
@@ -366,12 +367,14 @@ public final class ShieldCombat {
         // canHit checks isDead rather than isEntityAlive(): MmmMmmMmmMmm's dummy
         // reports itself as not alive while still being a valid damage target.
         List<EntityLivingBase> targets = player.world.getEntitiesWithinAABB(EntityLivingBase.class, area,
-            target -> CombatTargetRules.canHit(player, target));
+            // No bashing through walls.
+            target -> CombatTargetRules.canHit(player, target) && player.canEntityBeSeen(target));
         float damage = armorScaledDamage(player);
         for (EntityLivingBase target : targets) {
             if (player.getDistanceSq(target) > 16.0D) continue;
-            boolean hit = target.attackEntityFrom(
-                new EntityDamageSource("arsenal_bulwark_bash", player), damage);
+            float arsenalHit = com.nanonaitor.arsenal.compat.CritEventCompat.beginHit(player, target);
+            boolean hit = arsenalHit >= 0.0F && target.attackEntityFrom(
+                new EntityDamageSource("arsenal_bulwark_bash", player), damage * arsenalHit);
             if (hit) {
                 findEquipped(player, ItemSunWarBulwark.class).damageItem(1, player);
                 target.knockBack(player, 1.4F, player.posX - target.posX, player.posZ - target.posZ);
@@ -520,6 +523,15 @@ public final class ShieldCombat {
 
     private static boolean isVoid(DamageSource source) {
         return source == DamageSource.OUT_OF_WORLD || "outOfWorld".equals(source.damageType);
+    }
+
+    /**
+     * Arsenal's free-hand Bulwark punch: remember its strength (taken before the
+     * swing restarts the cooldown) and any crit, for bulwarkBaseDamage to use.
+     */
+    public static void notePunch(EntityPlayer player, EntityLivingBase target, float multiplier) {
+        PENDING_ATTACKS.put(player, new PendingBulwarkAttack(target.getEntityId(),
+            player.world.getTotalWorldTime(), multiplier));
     }
 
     private static final class PendingBulwarkAttack {

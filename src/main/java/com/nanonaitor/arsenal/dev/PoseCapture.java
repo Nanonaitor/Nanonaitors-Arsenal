@@ -75,6 +75,8 @@ public final class PoseCapture {
         Consumer<EntityPlayer> live;
         /** Shoot from the first-person view instead of the orbiting third-person one. */
         boolean firstPerson;
+        /** Camera pitch for this shot (null = level). */
+        Float pitch;
         Shot(String sheet, String label, String main, String off, Consumer<WeaponPoses.Input> override) {
             this.sheet = sheet; this.label = label; this.main = main; this.off = off; this.override = override;
         }
@@ -250,7 +252,343 @@ public final class PoseCapture {
         }
     }
 
+    /** Morning Star right-click on a chest, Blade Staff sweep through a wall, Sinful from Arsenal hits. */
+    private static void buildRound15() {
+        String m = NanonaitorsArsenal.MOD_ID + ":";
+        add("round15", "morning star opens a chest", m + "morning_star_iron", "minecraft:bread", in -> {})
+            .live = p -> stepped("chest", PoseCapture::chestStep);
+        add("round15", "morning star, bread in offhand, right-click air", m + "morning_star_iron", "minecraft:bread", in -> {})
+            .live = p -> stepped("air", PoseCapture::airStep);
+        add("round15", "blade staff sweep behind a wall", m + "blade_staff_iron", null, in -> {})
+            .live = p -> stepped("wall", t -> sweepStep(t, true));
+        add("round15", "blade staff sweep, no wall", m + "blade_staff_iron", null, in -> {})
+            .live = p -> stepped("open", t -> sweepStep(t, false));
+        add("round15", "bulwark punch with Pendant of Wrath", null, m + "sun_war_bulwark", in -> {})
+            .live = p -> stepped("sinful", PoseCapture::sinfulStep);
+    }
+
+    private static String stepName;
+    private static int stepTicks;
+
+    private static void stepped(String name, java.util.function.IntConsumer step) {
+        if (!name.equals(stepName)) { stepName = name; stepTicks = 0; }
+        step.accept(++stepTicks);
+    }
+
+    private static EntityPlayerMP serverPlayer() {
+        Minecraft mc = Minecraft.getMinecraft();
+        return mc.getIntegratedServer().getPlayerList().getPlayerByUUID(mc.player.getUniqueID());
+    }
+
+    private static void onServer(java.util.function.Consumer<EntityPlayerMP> task) {
+        MinecraftServer server = Minecraft.getMinecraft().getIntegratedServer();
+        server.addScheduledTask(() -> { EntityPlayerMP p = serverPlayer(); if (p != null) task.accept(p); });
+    }
+
+    private static void pressUse(int t, int at) {
+        int key = Minecraft.getMinecraft().gameSettings.keyBindUseItem.getKeyCode();
+        if (t == at) {
+            net.minecraft.client.settings.KeyBinding.setKeyBindState(key, true);
+            net.minecraft.client.settings.KeyBinding.onTick(key);
+        }
+        if (t == at + 1) net.minecraft.client.settings.KeyBinding.setKeyBindState(key, false);
+    }
+
+    private static void chestStep(int t) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (t == 1) onServer(p -> p.world.setBlockState(new net.minecraft.util.math.BlockPos(0, 5, -1),
+            net.minecraft.init.Blocks.CHEST.getDefaultState()));
+        pressUse(t, 4);
+        if (t == 7) {
+            NanonaitorsArsenal.LOGGER.info("fix-check [morning star chest] looking at {} -> screen open: {}",
+                mc.objectMouseOver == null ? "-" : mc.objectMouseOver.typeOfHit,
+                mc.currentScreen == null ? "none" : mc.currentScreen.getClass().getSimpleName());
+            mc.displayGuiScreen(null);
+            onServer(p -> p.world.setBlockToAir(new net.minecraft.util.math.BlockPos(0, 5, -1)));
+        }
+    }
+
+    private static void airStep(int t) {
+        Minecraft mc = Minecraft.getMinecraft();
+        pressUse(t, 4);
+        if (t == 6) NanonaitorsArsenal.LOGGER.info("fix-check [morning star + bread, air] eating: {} (should be false)",
+            mc.player.isHandActive() && mc.player.getActiveHand() == net.minecraft.util.EnumHand.OFF_HAND);
+    }
+
+    private static net.minecraft.entity.monster.EntityZombie[] sweepZombies;
+
+    private static void sweepStep(int t, boolean wall) {
+        if (t == 1) onServer(p -> {
+            net.minecraft.world.World w = p.world;
+            for (int y = 4; y <= 6; y++) for (int z = -3; z <= 0; z++) {
+                w.setBlockState(new net.minecraft.util.math.BlockPos(1, y, z),
+                    wall ? net.minecraft.init.Blocks.STONE.getDefaultState() : net.minecraft.init.Blocks.AIR.getDefaultState());
+            }
+            sweepZombies = new net.minecraft.entity.monster.EntityZombie[2];
+            double[][] at = {{0.5D, -1.5D}, {2.5D, -1.5D}};
+            for (int i = 0; i < 2; i++) {
+                net.minecraft.entity.monster.EntityZombie z = new net.minecraft.entity.monster.EntityZombie(w);
+                z.setNoAI(true);
+                z.setPosition(at[i][0], 4.0D, at[i][1]);
+                w.spawnEntity(z);
+                sweepZombies[i] = z;
+            }
+        });
+        if (t == 5) onServer(p -> {
+            float before = sweepZombies[1].getHealth();
+            p.attackTargetEntityWithCurrentItem(sweepZombies[0]);
+            NanonaitorsArsenal.LOGGER.info("fix-check [blade staff sweep, wall={}] struck lost {} | zombie beyond lost {}",
+                wall, 20.0F - sweepZombies[0].getHealth(), before - sweepZombies[1].getHealth());
+            for (net.minecraft.entity.monster.EntityZombie z : sweepZombies) z.setDead();
+            for (int y = 4; y <= 6; y++) for (int z = -3; z <= 0; z++)
+                p.world.setBlockToAir(new net.minecraft.util.math.BlockPos(1, y, z));
+        });
+    }
+
+    private static net.minecraft.entity.monster.EntityZombie sinTarget;
+
+    private static void sinfulStep(int t) {
+        if (t == 1) onServer(p -> {
+            try {
+                Object handler = Class.forName("baubles.api.BaublesApi").getMethod("getBaublesHandler", EntityPlayer.class).invoke(null, p);
+                Item pendant = ForgeRegistries.ITEMS.getValue(new ResourceLocation("bountifulbaubles:amuletsinwrath"));
+                handler.getClass().getMethod("setStackInSlot", int.class, ItemStack.class).invoke(handler, 0, new ItemStack(pendant));
+                NanonaitorsArsenal.LOGGER.info("fix-check [sinful] pendant {} equipped", pendant == null ? "MISSING" : pendant.getRegistryName());
+            } catch (ReflectiveOperationException e) {
+                NanonaitorsArsenal.LOGGER.warn("fix-check [sinful] could not equip the pendant", e);
+            }
+            sinTarget = new net.minecraft.entity.monster.EntityZombie(p.world);
+            sinTarget.setNoAI(true);
+            sinTarget.setPosition(0.5D, 4.0D, -1.5D);
+            p.world.spawnEntity(sinTarget);
+        });
+        if (t == 6) onServer(p -> {
+            float before = sinTarget.getHealth();
+            com.nanonaitor.arsenal.combat.ModernBackportCombat.handleControl(p,
+                com.nanonaitor.arsenal.network.ModernWeaponControlMessage.BULWARK_ATTACK, true, -1);
+            net.minecraft.potion.Potion sin = net.minecraft.potion.Potion.getPotionFromResourceLocation("bountifulbaubles:sinful");
+            NanonaitorsArsenal.LOGGER.info("fix-check [sinful] bulwark punch dealt {} | player has Sinful: {}",
+                before - sinTarget.getHealth(), sin != null && p.isPotionActive(sin));
+            sinTarget.setDead();
+        });
+    }
+
+    /** Morning Star: tap hit at low cooldown, aimed ground slam (a wall blocks the blast), smash into air. */
+    private static void buildRound16() {
+        String ms = NanonaitorsArsenal.MOD_ID + ":morning_star_iron";
+        add("round16", "morning star tap, low cooldown", ms, null, in -> {}).live = p -> stepped("tap", PoseCapture::tapStep);
+        add("round16", "morning star full charge, aimed at the floor", ms, null, in -> {})
+            .live = p -> stepped("floor", t -> smashStep(t, 55.0F, true));
+        add("round16", "morning star full charge, aimed up into air", ms, null, in -> {})
+            .live = p -> stepped("air", t -> smashStep(t, -35.0F, false));
+    }
+
+    private static net.minecraft.entity.monster.EntityZombie[] smashZombies;
+
+    private static net.minecraft.entity.monster.EntityZombie zombieAt(net.minecraft.world.World w, double x, double z) {
+        net.minecraft.entity.monster.EntityZombie zombie = new net.minecraft.entity.monster.EntityZombie(w);
+        zombie.setNoAI(true);
+        zombie.setPosition(x, 4.0D, z);
+        w.spawnEntity(zombie);
+        return zombie;
+    }
+
+    private static void morningControl(EntityPlayerMP p, boolean active, float pitch) {
+        p.rotationYaw = 180.0F;
+        p.rotationPitch = pitch;
+        com.nanonaitor.arsenal.combat.ModernBackportCombat.handleControl(p,
+            com.nanonaitor.arsenal.network.ModernWeaponControlMessage.MORNING_STAR, active, -1);
+    }
+
+    private static void tapStep(int t) {
+        if (t == 1) onServer(p -> { smashZombies = new net.minecraft.entity.monster.EntityZombie[] {zombieAt(p.world, 0.5D, -1.5D)}; });
+        if (t == 4) onServer(p -> { p.resetCooldown(); morningControl(p, true, 0.0F); });
+        if (t == 5) onServer(p -> {
+            morningControl(p, false, 0.0F);
+            NanonaitorsArsenal.LOGGER.info("smash-check [tap right after a swing] zombie lost {} (a reduced normal hit)",
+                20.0F - smashZombies[0].getHealth());
+            smashZombies[0].setDead();
+        });
+    }
+
+    private static void smashStep(int t, float pitch, boolean wall) {
+        if (t == 1) onServer(p -> {
+            net.minecraft.world.World w = p.world;
+            // Zombie A beside the impact point; zombie B as close but behind a wall.
+            smashZombies = new net.minecraft.entity.monster.EntityZombie[] {zombieAt(w, 1.5D, -2.5D), zombieAt(w, -2.5D, -2.5D)};
+            if (wall) for (int y = 4; y <= 6; y++) for (int z = -4; z <= -1; z++)
+                w.setBlockState(new net.minecraft.util.math.BlockPos(-1, y, z), net.minecraft.init.Blocks.STONE.getDefaultState());
+            morningControl(p, true, pitch);
+        });
+        if (t >= 2 && t < 12 && t % 2 == 0) onServer(p -> morningControl(p, true, pitch));
+        if (t == 12) onServer(p -> {
+            p.rotationYaw = 180.0F;
+            p.rotationPitch = pitch;
+            com.nanonaitor.arsenal.combat.ModernBackportCombat.SmashImpact impact =
+                com.nanonaitor.arsenal.combat.ModernBackportCombat.smashImpact(p,
+                    p.getEntityAttribute(EntityPlayer.REACH_DISTANCE).getAttributeValue(), 4, 0);
+            NanonaitorsArsenal.LOGGER.info("smash-check [pitch {}] impact {} at {} radius {} | zombie A in blast {} | zombie B (behind wall={}) in blast {}",
+                pitch, impact.kind == 0 ? "ENTITY" : impact.kind == 1 ? "BLOCK" : "AIR", impact.point, impact.radius,
+                impact.targets.contains(smashZombies[0]), wall, impact.targets.contains(smashZombies[1]));
+            float a0 = smashZombies[0].getHealth(), b0 = smashZombies[1].getHealth();
+            morningControl(p, false, pitch);
+            NanonaitorsArsenal.LOGGER.info("smash-check [pitch {}] real release (full charge = {} ticks): A lost {} B lost {}", pitch,
+                com.nanonaitor.arsenal.combat.ModernBackportCombat.chargeTicks(p.getHeldItemMainhand()),
+                a0 - smashZombies[0].getHealth(), b0 - smashZombies[1].getHealth());
+            for (net.minecraft.entity.monster.EntityZombie z : smashZombies) z.setDead();
+            if (wall) for (int y = 4; y <= 6; y++) for (int z = -4; z <= -1; z++)
+                p.world.setBlockToAir(new net.minecraft.util.math.BlockPos(-1, y, z));
+        });
+    }
+
+    /** Right-click audit, Arsenal hit events (attack, crit, cancel), Bulwark bash wall check, aim marker. */
+    private static void buildRound17() {
+        String m = NanonaitorsArsenal.MOD_ID + ":";
+        String[][] loadouts = {{m + "morning_star_iron", "minecraft:bread"}, {m + "flail_iron", null},
+            {m + "ball_and_chain_iron", null}, {m + "claws_iron", m + "linked_claw_iron"}, {m + "battering_ram_iron", null},
+            {m + "blade_staff_iron", null}, {m + "scimitar_iron", m + "scimitar_iron"}, {m + "sun_war_bulwark", null},
+            {null, m + "sun_war_bulwark"}, {m + "tartsy_shield", null}};
+        for (String[] l : loadouts) {
+            String label = (l[0] == null ? "-" : l[0]) + " + " + (l[1] == null ? "-" : l[1]);
+            add("round17", "use chest/door/villager: " + label, l[0], l[1], in -> {})
+                .live = p -> stepped("use " + label, t -> useAuditStep(t, label));
+        }
+        add("round17", "Arsenal hit events", null, m + "sun_war_bulwark", in -> {})
+            .live = p -> stepped("events", PoseCapture::hitEventStep);
+        add("round17", "bulwark bash, zombie behind a wall", m + "sun_war_bulwark", null, in -> {})
+            .live = p -> stepped("bash", PoseCapture::bashWallStep);
+        for (float charge : new float[] {0.4F, 1.0F}) {
+            Shot shot = add("round17", "aim marker " + Math.round(charge * 100) + "% at the floor", m + "morning_star_iron", null,
+                in -> in.active = true);
+            shot.pitch = 50.0F;
+            shot.firstPerson = true;
+            shot.live = p -> com.nanonaitor.arsenal.client.ModernWeaponInputHandler.debugMorningCharge = charge;
+        }
+    }
+
+    private static void useAuditStep(int t, String label) {
+        Minecraft mc = Minecraft.getMinecraft();
+        net.minecraft.util.math.BlockPos chest = new net.minecraft.util.math.BlockPos(0, 5, -1);
+        net.minecraft.util.math.BlockPos door = new net.minecraft.util.math.BlockPos(0, 4, -1);
+        if (t == 1) onServer(p -> p.world.setBlockState(chest, net.minecraft.init.Blocks.CHEST.getDefaultState()));
+        pressUse(t, 3);
+        if (t == 5) {
+            String screen = mc.currentScreen == null ? "none" : mc.currentScreen.getClass().getSimpleName();
+            mc.displayGuiScreen(null);
+            boolean ramCharging = com.nanonaitor.arsenal.client.BatteringRamInputHandler.isCharging(mc.player);
+            NanonaitorsArsenal.LOGGER.info("use-audit [{}] chest -> {} | ram charging {}", label, screen, ramCharging);
+            onServer(p -> {
+                p.world.setBlockToAir(chest);
+                net.minecraft.item.ItemDoor.placeDoor(p.world, door, net.minecraft.util.EnumFacing.SOUTH, net.minecraft.init.Blocks.OAK_DOOR, false);
+            });
+        }
+        pressUse(t, 7);
+        if (t == 9) {
+            net.minecraft.block.state.IBlockState state = mc.world.getBlockState(door.up());
+            NanonaitorsArsenal.LOGGER.info("use-audit [{}] door open -> {}", label,
+                mc.world.getBlockState(door).getActualState(mc.world, door).getValue(net.minecraft.block.BlockDoor.OPEN));
+            onServer(p -> {
+                p.world.setBlockToAir(door.up());
+                p.world.setBlockToAir(door);
+                net.minecraft.entity.passive.EntityVillager v = new net.minecraft.entity.passive.EntityVillager(p.world);
+                v.setNoAI(true);
+                v.setPosition(0.5D, 4.0D, -1.5D);
+                p.world.spawnEntity(v);
+            });
+        }
+        pressUse(t, 11);
+        if (t == 13) {
+            NanonaitorsArsenal.LOGGER.info("use-audit [{}] villager -> {}", label,
+                mc.currentScreen == null ? "none" : mc.currentScreen.getClass().getSimpleName());
+            mc.displayGuiScreen(null);
+            onServer(p -> {
+                for (net.minecraft.entity.passive.EntityVillager v : p.world.getEntitiesWithinAABB(
+                    net.minecraft.entity.passive.EntityVillager.class, p.getEntityBoundingBox().grow(5.0D))) v.setDead();
+            });
+        }
+    }
+
+    private static int eventMode; // 0 count only, 1 force crit, 2 cancel attack
+    private static int attackEvents, critEvents;
+
+    @SubscribeEvent
+    public static void countAttack(net.minecraftforge.event.entity.player.AttackEntityEvent event) {
+        if (!"events".equals(stepName) || event.getEntityPlayer().world.isRemote) return;
+        attackEvents++;
+        if (eventMode == 2) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void countCrit(net.minecraftforge.event.entity.player.CriticalHitEvent event) {
+        if (!"events".equals(stepName) || event.getEntityPlayer().world.isRemote) return;
+        critEvents++;
+        if (eventMode == 1) event.setResult(net.minecraftforge.fml.common.eventhandler.Event.Result.ALLOW);
+    }
+
+    private static void hitEventStep(int t) {
+        if (t == 1) onServer(p -> { smashZombies = new net.minecraft.entity.monster.EntityZombie[] {zombieAt(p.world, 0.5D, -1.5D)}; });
+        for (int mode = 0; mode < 3; mode++) {
+            final int md = mode;
+            if (t == 3 + mode * 3) onServer(p -> {
+                eventMode = md; attackEvents = critEvents = 0;
+                smashZombies[0].setHealth(20.0F);
+                smashZombies[0].hurtResistantTime = 0;
+                // Off cooldown for a full-strength punch.
+                try {
+                    java.lang.reflect.Field f = net.minecraftforge.fml.relauncher.ReflectionHelper.findField(
+                        net.minecraft.entity.EntityLivingBase.class, "ticksSinceLastSwing", "field_184617_aD");
+                    f.setInt(p, 100);
+                } catch (RuntimeException | IllegalAccessException e) { NanonaitorsArsenal.LOGGER.warn("cooldown", e); }
+                float strength = p.getCooledAttackStrength(0.5F);
+                com.nanonaitor.arsenal.combat.ModernBackportCombat.handleControl(p,
+                    com.nanonaitor.arsenal.network.ModernWeaponControlMessage.BULWARK_ATTACK, true, -1);
+                float punch = 20.0F - smashZombies[0].getHealth();
+                smashZombies[0].setHealth(20.0F);
+                smashZombies[0].hurtResistantTime = 0;
+                attackEvents = critEvents = 0;
+                float mult = com.nanonaitor.arsenal.compat.CritEventCompat.beginHit(p, smashZombies[0]);
+                NanonaitorsArsenal.LOGGER.info("event-check [{}] cooldown strength before punch {} punch damage {} | direct beginHit -> multiplier {} (attack events {} crit events {})",
+                    md == 0 ? "plain" : md == 1 ? "a mod forces a crit" : "a mod cancels the attack",
+                    strength, punch, mult, attackEvents, critEvents);
+                if (false) NanonaitorsArsenal.LOGGER.info("event-check [{}] attack events {} crit events {} damage {}",
+                    md == 0 ? "plain" : md == 1 ? "a mod forces a crit" : "a mod cancels the attack",
+                    attackEvents, critEvents, 20.0F - smashZombies[0].getHealth());
+            });
+        }
+        if (t == 12) onServer(p -> { smashZombies[0].setDead(); eventMode = 0; });
+    }
+
+    private static void bashWallStep(int t) {
+        if (t == 1) onServer(p -> {
+            for (int y = 4; y <= 6; y++) for (int x = -1; x <= 1; x++)
+                p.world.setBlockState(new net.minecraft.util.math.BlockPos(x, y, -1), net.minecraft.init.Blocks.STONE.getDefaultState());
+            smashZombies = new net.minecraft.entity.monster.EntityZombie[] {zombieAt(p.world, 0.5D, -2.5D), zombieAt(p.world, 2.5D, 0.5D)};
+            p.setActiveHand(net.minecraft.util.EnumHand.MAIN_HAND);
+        });
+        if (t == 6) onServer(p -> {
+            if (!p.isHandActive()) p.setActiveHand(net.minecraft.util.EnumHand.MAIN_HAND);
+            com.nanonaitor.arsenal.combat.ShieldCombat.bash(p);
+            NanonaitorsArsenal.LOGGER.info("bash-check behind wall lost {} | in the open lost {}",
+                20.0F - smashZombies[0].getHealth(), 20.0F - smashZombies[1].getHealth());
+            for (net.minecraft.entity.monster.EntityZombie z : smashZombies) z.setDead();
+            for (int y = 4; y <= 6; y++) for (int x = -1; x <= 1; x++)
+                p.world.setBlockToAir(new net.minecraft.util.math.BlockPos(x, y, -1));
+        });
+    }
+
     private static void buildShots() {
+        if (focus("r17")) {
+            buildRound17();
+            return;
+        }
+        if (focus("r16")) {
+            buildRound16();
+            return;
+        }
+        if (focus("r15")) {
+            buildRound15();
+            return;
+        }
         if (focus("r14")) {
             buildRound14();
             return;
@@ -427,7 +765,9 @@ public final class PoseCapture {
             && SHOTS.get(shotIndex).firstPerson ? 0 : 2;
         mc.gameSettings.fovSetting = 50.0F;
         mc.player.rotationYaw = mc.player.prevRotationYaw = 180.0F;
-        mc.player.rotationPitch = mc.player.prevRotationPitch = 0.0F;
+        float shotPitch = shotIndex >= 0 && shotIndex < SHOTS.size() && SHOTS.get(shotIndex).pitch != null
+            ? SHOTS.get(shotIndex).pitch : 0.0F;
+        mc.player.rotationPitch = mc.player.prevRotationPitch = shotPitch;
         if (++worldTicks == 40) prepareWorld(mc);
         if (shotIndex >= 0 && shotIndex < SHOTS.size()) {
             // Keep a raised shield up: the game lowers it whenever the use key is not held.
