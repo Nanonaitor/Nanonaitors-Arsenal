@@ -51,6 +51,7 @@ public final class PoseCapture {
         final Consumer<WeaponPoses.Input> override;
         Runnable setup = () -> {};
         boolean firstPerson, crouch, enchanted;
+        float pitch = Float.NaN;
         Shot(String sheet, String label, String main, String off, Consumer<WeaponPoses.Input> override) {
             this.sheet = sheet; this.label = label; this.main = main; this.off = off; this.override = override;
         }
@@ -157,6 +158,15 @@ public final class PoseCapture {
             fp.setup = () -> ClientControls.debugMorningCharge = k; fp.firstPerson = true;
         }
         add("morning_star", "release swing 20%", star, null, in -> { in.active = false; in.attackPhase = 0.2F; });
+        // Landing marker: where the smash will land (ground, half and full charge; open air).
+        for (float k : new float[] {0.5F, 1.0F}) {
+            Shot mark = add("morning_star", "smash marker ground " + Math.round(k * 100) + "%", star, null, in -> in.active = true);
+            mark.setup = () -> ClientControls.debugMorningCharge = k; mark.pitch = 50.0F;
+            Shot markFp = add("morning_star", "first person smash marker " + Math.round(k * 100) + "%", star, null, in -> {});
+            markFp.setup = () -> ClientControls.debugMorningCharge = k; markFp.firstPerson = true; markFp.pitch = 45.0F;
+        }
+        Shot airFp = add("morning_star", "first person smash marker open air", star, null, in -> {});
+        airFp.setup = () -> ClientControls.debugMorningCharge = 1.0F; airFp.firstPerson = true; airFp.pitch = -5.0F;
 
         String bulwark = ID + "sun_war_bulwark";
         add("bulwark", "two hands, carry", bulwark, null, in -> in.active = false);
@@ -294,7 +304,7 @@ public final class PoseCapture {
     /** Front: the camera faces the player from 3.2 blocks ahead. Side: from its right. First person: its own eyes. */
     private static void place(Minecraft mc, Shot shot) {
         var p = mc.player;
-        p.setYRot(0.0F); p.yRotO = 0.0F; p.setXRot(shot.firstPerson ? 10.0F : 0.0F); p.xRotO = p.getXRot();
+        p.setYRot(0.0F); p.yRotO = 0.0F; p.setXRot(!Float.isNaN(shot.pitch) ? shot.pitch : shot.firstPerson ? 10.0F : 0.0F); p.xRotO = p.getXRot();
         p.yBodyRot = p.yBodyRotO = 0.0F; p.yHeadRot = p.yHeadRotO = 0.0F;
         mc.setCameraEntity(p);
         if (shot.firstPerson) {

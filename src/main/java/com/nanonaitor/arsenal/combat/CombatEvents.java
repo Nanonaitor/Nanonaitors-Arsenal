@@ -277,14 +277,15 @@ public final class CombatEvents {
         LivingEntity target = event.getEntity();
         if (arsenal.kind() == WeaponKind.BLADE_STAFF
             && !BLADE_STAFF_AOE_DAMAGE.get() && isDirectMelee(event.getSource())
-            && attacker.level() instanceof ServerLevel level && event.getAmount() > 0.0F) {
+            && attacker.level() instanceof ServerLevel level && event.getAmount() > 0.0F
+            && attacker.hasLineOfSight(target)) {
             double radius = bladeStaffRadius(arsenal.tier());
             BLADE_STAFF_AOE_DAMAGE.set(true);
             try {
                 for (LivingEntity nearby : level.getEntitiesOfClass(LivingEntity.class,
                         target.getBoundingBox().inflate(radius),
                         entity -> entity != target && entity.distanceToSqr(target) <= radius * radius
-                            && validTarget(attacker, entity))) {
+                            && validTarget(attacker, entity) && clearPath(level, target, entity))) {
                     nearby.hurt(attacker.damageSources().playerAttack(attacker), event.getAmount());
                 }
             } finally {
@@ -334,6 +335,7 @@ public final class CombatEvents {
     public static boolean isAreaProbe(AttackEntityEvent event) {
         var target = event.getTarget();
         Player player = event.getEntity();
+        if (POSTING_HIT.get()) return true; // Arsenal's own hit, already handled
         return player != null && target != null && target != player
             && target.distanceToSqr(player.getX(), player.getY(), player.getZ()) < 1.0E-4D;
     }
@@ -453,7 +455,8 @@ public final class CombatEvents {
         float amount=0;
         for(ItemStack stack:List.of(main,off)) amount+=EnchantmentBridge.modifyDamage(level,stack,target,source,
             (float)ParityRules.attribute(player,stack,Attributes.ATTACK_DAMAGE));
-        if (TierEffects.hurtEntityWithStack(main,hit,source,amount)) {
+        float crit = beginHit(player, hit);
+        if (crit >= 0.0F && TierEffects.hurtEntityWithStack(main,hit,source,amount*crit)) {
             for(ItemStack stack:List.of(main,off)) {
                 EnchantmentBridge.doPostAttackEffectsWithItemSource(level,target,source,stack);
                 damage(stack,player,1);
@@ -608,7 +611,8 @@ public final class CombatEvents {
         float enchantedKnockback = EnchantmentBridge.modifyKnockback(level, linkedStack, target, source, 0.0F);
         PENDING_MELEE.put(player.getUUID(), new PendingMeleeAttack(target.getId(), now,
             WeaponKind.CLAWS, strength >= 0.9F, 1, pierceFrames));
-        if (target.hurt(source, damage)) {
+        float crit = beginHit(player, target);
+        if (crit >= 0.0F && target.hurt(source, damage * crit)) {
             if(pierceFrames)CLAW_HITS.confirmed(player,target,now);
             if (enchantedKnockback > 0.0F) {
                 double yaw = Math.toRadians(player.getYRot());
@@ -629,10 +633,14 @@ public final class CombatEvents {
             || (offhand && !player.getMainHandItem().isEmpty())) return;
         if (player.getAttackStrengthScale(0.5F) < 0.95F) return;
         LivingEntity target = clawTarget(player);
+        // Taken before the swing: the Bulwark's hurt rule would otherwise read the live strength.
+        float charge = attackChargeMultiplier(player);
         player.swing(hand, true);
-        if (target != null) {
+        float crit = target == null ? -1.0F : beginHit(player, target);
+        if (target != null && crit >= 0.0F) {
             ServerLevel level = (ServerLevel)player.level();
-            float amount = bulwarkDamage(player) * attackChargeMultiplier(player);
+            float amount = bulwarkDamage(player) * charge * crit;
+            PENDING_BULWARK.put(player.getUUID(), new PendingBulwarkAttack(target.getId(), level.getGameTime(), charge * crit));
             if (target.hurt(player.damageSources().playerAttack(player), amount)) {
                 damage(stack, player, 1);
                 level.playSound(null, target.blockPosition(), SoundEvents.SHIELD_BLOCK,
@@ -684,7 +692,8 @@ public final class CombatEvents {
             // Each blade keeps its own normal hurt window. This lets a valid
             // alternating turn land without weakening either hand or allowing
             // repeated packets from the same hand to bypass immunity.
-            if (OffhandDamage.hurt(stack,hitbox,target,source,amount,offhand)) {
+            float crit = beginHit(player, target);
+            if (crit >= 0.0F && OffhandDamage.hurt(stack,hitbox,target,source,amount*crit,offhand)) {
                 EnchantmentBridge.doPostAttackEffectsWithItemSource(level, target, source, stack);
                 float knockback=EnchantmentBridge.modifyKnockback(level,stack,target,source,0);
                 if(knockback>0) target.knockback(knockback*.5D,Math.sin(Math.toRadians(player.getYRot())),
@@ -839,9 +848,11 @@ public final class CombatEvents {
         Set<Integer> hit = TARTSY_DASH_HITS.computeIfAbsent(player.getUUID(), ignored -> new HashSet<>());
         ServerLevel level = (ServerLevel)player.level();
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class,
-                player.getBoundingBox().inflate(.65D, .35D, .65D), target -> validTarget(player, target))) {
+                player.getBoundingBox().inflate(.65D, .35D, .65D),
+                target -> validTarget(player, target) && player.hasLineOfSight(target))) {
             if (!hit.add(target.getId())) continue;
-            if (target.hurt(player.damageSources().playerAttack(player), 2.0F)) {
+            float crit = beginHit(player, target);
+            if (crit >= 0.0F && target.hurt(player.damageSources().playerAttack(player), 2.0F * crit)) {
                 com.nanonaitor.arsenal.config.ConfiguredEffects.apply(target,"tartsyDash",20,0);
                 target.knockback(.55D, player.getX() - target.getX(), player.getZ() - target.getZ());
                 player.getPersistentData().putBoolean(TARTSY_CRIT, true);
@@ -947,6 +958,15 @@ public final class CombatEvents {
         return ticks;
     }
 
+    /** Releasing within this many ticks (0.25 s) is a tap: a normal hit. */
+    public static final int MORNING_STAR_TAP_TICKS = 5;
+
+    /** Charge quarters for a release after this many ticks: 0 for a tap, otherwise 1 to 4. */
+    public static int morningStarQuarters(long elapsed, int chargeTicks) {
+        if (elapsed < MORNING_STAR_TAP_TICKS) return 0;
+        return Math.max(1, Math.min(4, (int)Math.floor(elapsed * 4.0D / chargeTicks)));
+    }
+
     public static int morningStarChargeTicks(ItemStack stack, Player player) {
         int luna=ModEnchantments.level(player,stack,ModEnchantments.LUNA);
         return Math.max(1, (int)Math.ceil(com.nanonaitor.arsenal.config.SyncedConfig.get("morningStarSeconds", ArsenalConfig.MORNING_STAR_CHARGE_SECONDS) * 20.0D * (1.0D-.25D*luna)));
@@ -961,8 +981,9 @@ public final class CombatEvents {
             || weapon.kind() != WeaponKind.MORNING_STAR) return;
         MorningStarState state = MORNING_STARS.get(player.getUUID());
         if (state == null) {
-            if (player.getAttackStrengthScale(0.5F) < 1.0F) return;
+            // No cooldown gate: a tap is a normal hit scaled by the cooldown at press time.
             state = new MorningStarState(player.level().getGameTime(), weapon.tier());
+            state.strength = player.getAttackStrengthScale(0.5F);
             MORNING_STARS.put(player.getUUID(), state);
             // A raised Defender keeps guarding while the charge builds.
             if (!player.isUsingItem()) player.startUsingItem(InteractionHand.MAIN_HAND);
@@ -1023,54 +1044,37 @@ public final class CombatEvents {
         long elapsed = Math.max(0L, player.level().getGameTime() - state.started);
         int chargeTicks = morningStarChargeTicks(player.getMainHandItem(),player);
         boolean full = elapsed >= chargeTicks;
-        int quarters = Math.min(4, (int)Math.floor(elapsed * 4.0D / chargeTicks));
+        int quarters = morningStarQuarters(elapsed, chargeTicks);
         float multiplier = 1.0F + quarters * 0.10F;
         ServerLevel level = (ServerLevel)player.level();
         ItemStack stack = player.getMainHandItem();
         DamageSource source = player.damageSources().playerAttack(player);
         double reach = player.getAttributeValue(net.minecraftforge.common.ForgeMod.ENTITY_REACH.get());
-        Vec3 start = player.getEyePosition(), direction = player.getLookAngle().normalize();
-        Vec3 end = start.add(direction.scale(reach));
-        // Charge widens the strike laterally up to the weapon's current reach.
-        // It never extends the forward axis; reach still governs the ordinary
-        // center-line hit independently of charge.
-        double maximumSweep = Math.max(1.0D, reach);
+        Vec3 direction = player.getLookAngle().normalize();
         int luna=ModEnchantments.level(player,stack,ModEnchantments.LUNA);
-        double sweepRange = maximumSweep * quarters / 4.0D * (1.0D+.25D*luna);
-        double queryRange = Math.max(reach, sweepRange + 1.0D);
-        AABB area = player.getBoundingBox().inflate(queryRange, 1.25D, queryRange);
-        ArrayList<LivingEntity> targets = new ArrayList<>();
-        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, area,
-                target -> validTarget(player, target) && player.hasLineOfSight(target))) {
-            Vec3 center = target.getBoundingBox().getCenter();
-            Vec3 relative = center.subtract(start);
-            double forward = relative.dot(direction);
-            Vec3 sideways = relative.subtract(direction.scale(forward));
-            double directWidth = 0.55D + target.getBbWidth() * 0.5D;
-            boolean direct = forward >= -0.25D && forward <= reach + target.getBbWidth()
-                && sideways.lengthSqr() <= directWidth * directWidth;
-
-            Vec3 horizontal = center.subtract(player.position()).multiply(1.0D, 0.0D, 1.0D);
-            Vec3 horizontalLook = direction.multiply(1.0D, 0.0D, 1.0D);
-            if (horizontalLook.lengthSqr() > 0.0001D) horizontalLook = horizontalLook.normalize();
-            double horizontalForward = horizontal.dot(horizontalLook);
-            Vec3 horizontalRight = new Vec3(-horizontalLook.z, 0.0D, horizontalLook.x);
-            double lateral = horizontal.dot(horizontalRight);
-            double allowedSweep = sweepRange + target.getBbWidth() * 0.5D;
-            // Charge widens only from side to side. The whole strip reaches as
-            // far forward as the weapon, but charging never lengthens that axis.
-            boolean swept = quarters > 0 && horizontalForward >= -target.getBbWidth() * 0.25D
-                && horizontalForward <= reach + target.getBbWidth() * 0.5D
-                && Math.abs(lateral) <= allowedSweep
-                && Math.abs(center.y - player.getY(0.5D)) <= 1.75D;
-            if (direct || swept) targets.add(target);
+        List<LivingEntity> targets = new ArrayList<>();
+        float scale = multiplier;
+        if (quarters == 0) {
+            // A tap is a normal hit on what the player aims at, scaled by the
+            // attack cooldown like a vanilla swing (so quick clicks still land).
+            LivingEntity aimed = aimedTarget(player, reach);
+            if (aimed != null) targets.add(aimed);
+            scale = 0.2F + state.strength * state.strength * 0.8F;
+        } else if (aimedSmash()) {
+            SmashImpact impact = smashImpact(player, reach, quarters, luna);
+            targets.addAll(impact.targets);
+            if (impact.kind == SmashImpact.AIR) scale *= 0.75F;
+            smashEffects(level, player, impact);
+        } else {
+            targets.addAll(classicSweep(player, reach, quarters, luna));
+            classicSweepEffects(level, player, reach, quarters, luna);
         }
-        targets.sort(Comparator.comparingDouble(player::distanceToSqr));
         boolean hit = false;
         float attributeDamage = (float)player.getAttributeValue(Attributes.ATTACK_DAMAGE);
         for (LivingEntity target : targets) {
-            float damage = EnchantmentBridge.modifyDamage(level, stack, target, source,
-                attributeDamage * multiplier);
+            float crit = beginHit(player, target);
+            if (crit < 0.0F) continue;
+            float damage = EnchantmentBridge.modifyDamage(level, stack, target, source, attributeDamage) * scale * crit;
             if (!target.hurt(source, damage)) continue;
             hit = true;
             float knockback = EnchantmentBridge.modifyKnockback(level, stack, target, source, 0.0F);
@@ -1086,12 +1090,171 @@ public final class CombatEvents {
         player.swing(InteractionHand.MAIN_HAND, true);
         stopWeaponUse(player, WeaponKind.MORNING_STAR);
         player.resetAttackStrengthTicker();
-        if (sweepRange > 0.0D) VisualEffects.morningStarSweep(level, player, weapon.tier(),
-            sweepRange, reach);
         if (hit) stack.hurtAndBreak(1, player, e -> e.broadcastBreakEvent(EquipmentSlot.MAINHAND));
         level.playSound(null, player.blockPosition(), hit ? SoundEvents.PLAYER_ATTACK_SWEEP
             : SoundEvents.PLAYER_ATTACK_NODAMAGE, SoundSource.PLAYERS, hit ? 1.0F : 0.65F,
             full ? 0.72F : 0.92F);
+    }
+
+    /**
+     * Where a charged Morning Star smash lands: along the player's view (up or
+     * down), at the first enemy or block within reach, or at full reach in open
+     * air. Everything within the blast radius that the impact reaches without
+     * passing through a block is hit.
+     */
+    public static final class SmashImpact {
+        public static final int ENTITY = 0, BLOCK = 1, AIR = 2;
+        public final int kind;
+        public final Vec3 point;
+        public final double radius;
+        public final BlockState block;
+        /** The struck face (UP for enemies and open air), and where its marker lies: on the face, or at the enemy's feet. */
+        public final net.minecraft.core.Direction face;
+        public final Vec3 marker;
+        public final List<LivingEntity> targets = new ArrayList<>();
+        SmashImpact(int kind, Vec3 point, double radius, BlockState block, net.minecraft.core.Direction face, Vec3 marker) {
+            this.kind = kind; this.point = point; this.radius = radius; this.block = block;
+            this.face = face; this.marker = marker;
+        }
+    }
+
+    public static SmashImpact smashImpact(Player player, double reach, int quarters, int luna) {
+        var level = player.level();
+        Vec3 eye = player.getEyePosition(), look = player.getLookAngle().normalize(), far = eye.add(look.scale(reach));
+        var blockHit = level.clip(new net.minecraft.world.level.ClipContext(eye, far,
+            net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, player));
+        boolean onBlock = blockHit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK;
+        double blockAlong = onBlock ? blockHit.getLocation().distanceTo(eye) : Double.MAX_VALUE;
+        LivingEntity aimed = aimedTarget(player, Math.min(reach, blockAlong));
+        double radius = (1.0D + 2.0D * quarters / 4.0D) * (1.0D + .25D * luna);
+        SmashImpact impact;
+        if (aimed != null) {
+            Vec3 center = aimed.getBoundingBox().getCenter();
+            impact = new SmashImpact(SmashImpact.ENTITY, center, radius, null, net.minecraft.core.Direction.UP,
+                new Vec3(center.x, aimed.getBoundingBox().minY + 0.02D, center.z));
+        } else if (onBlock) {
+            // Slightly in front of the struck face, so the blast is not inside the block.
+            var face = blockHit.getDirection();
+            impact = new SmashImpact(SmashImpact.BLOCK, blockHit.getLocation().subtract(look.scale(0.15D)), radius,
+                level.getBlockState(blockHit.getBlockPos()), face,
+                blockHit.getLocation().add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.02D)));
+        } else {
+            impact = new SmashImpact(SmashImpact.AIR, far, radius * 0.6D, null, net.minecraft.core.Direction.UP, far);
+        }
+        double r = impact.radius;
+        Vec3 p = impact.point;
+        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, new AABB(p, p).inflate(r + 1.0D),
+                e -> validTarget(player, e))) {
+            AABB box = target.getBoundingBox();
+            Vec3 nearest = new Vec3(Math.max(box.minX, Math.min(p.x, box.maxX)),
+                Math.max(box.minY, Math.min(p.y, box.maxY)), Math.max(box.minZ, Math.min(p.z, box.maxZ)));
+            if (nearest.distanceToSqr(p) > r * r) continue;
+            // The blast does not pass through blocks.
+            if (target != aimed && !clearLine(level, p, box.getCenter(), player)) continue;
+            impact.targets.add(target);
+        }
+        impact.targets.sort(Comparator.comparingDouble(t -> t.distanceToSqr(p)));
+        return impact;
+    }
+
+    /** Whether charged smashes land where the player looks (else the classic flat sweep). */
+    public static boolean aimedSmash() {
+        return com.nanonaitor.arsenal.config.SyncedConfig.get("morningStarAimedSmash", ArsenalConfig.MORNING_STAR_AIMED_SMASH);
+    }
+
+    /** The player's horizontal look direction. */
+    private static Vec3 flatLook(Player player) {
+        Vec3 look = player.getLookAngle();
+        Vec3 flat = new Vec3(look.x, 0.0D, look.z);
+        if (flat.lengthSqr() < 1.0E-4D) {
+            double yaw = Math.toRadians(player.getYRot());
+            flat = new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw));
+        }
+        return flat.normalize();
+    }
+
+    private static double classicHalfWidth(int quarters, int luna) {
+        return 2.0D * quarters / 4.0D * (1.0D + 0.25D * luna);
+    }
+
+    /**
+     * The classic (pre-aimed) charged smash: a flat sweep in front of the player along
+     * its horizontal look, out to reach and as wide as the charge, within 2 blocks up
+     * or down, of enemies the player can see. Nearest first.
+     */
+    public static List<LivingEntity> classicSweep(Player player, double reach, int quarters, int luna) {
+        Vec3 forward = flatLook(player), right = new Vec3(-forward.z, 0.0D, forward.x);
+        double half = classicHalfWidth(quarters, luna);
+        double range = reach + half + 1.0D;
+        List<LivingEntity> out = new ArrayList<>();
+        for (LivingEntity target : player.level().getEntitiesOfClass(LivingEntity.class,
+                player.getBoundingBox().inflate(range, 2.0D, range),
+                e -> validTarget(player, e) && player.hasLineOfSight(e))) {
+            Vec3 rel = target.position().subtract(player.position());
+            double w = target.getBbWidth() * 0.5D;
+            double along = rel.x * forward.x + rel.z * forward.z, side = rel.x * right.x + rel.z * right.z;
+            if (along >= -0.25D && along <= reach + w && Math.abs(side) <= half + w
+                && Math.abs(target.getY() - player.getY()) <= 2.0D) out.add(target);
+        }
+        out.sort(Comparator.comparingDouble(player::distanceToSqr));
+        return out;
+    }
+
+    /** Sweep bursts over the swept strip, one per block forward and across. */
+    private static void classicSweepEffects(ServerLevel level, Player player, double reach, int quarters, int luna) {
+        Vec3 forward = flatLook(player), right = new Vec3(-forward.z, 0.0D, forward.x);
+        double half = classicHalfWidth(quarters, luna);
+        Vec3 feet = player.position().add(0.0D, 0.75D, 0.0D);
+        for (double f = 1.0D; f <= reach + 1.0E-6D; f += 1.0D)
+            for (double s = -Math.floor(half); s <= half + 1.0E-6D; s += 1.0D) {
+                Vec3 p = feet.add(forward.scale(f)).add(right.scale(s));
+                level.sendParticles(ParticleTypes.SWEEP_ATTACK, p.x, p.y, p.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+            }
+    }
+
+    /** The enemy under the crosshair within reach, not behind a block. */
+    static LivingEntity aimedTarget(Player player, double reach) {
+        Vec3 eye = player.getEyePosition(), look = player.getLookAngle().normalize();
+        LivingEntity best = null;
+        double bestAlong = Double.MAX_VALUE;
+        AABB box = player.getBoundingBox().expandTowards(look.scale(reach)).inflate(1.0D);
+        for (LivingEntity target : player.level().getEntitiesOfClass(LivingEntity.class, box, e -> validTarget(player, e))) {
+            Vec3 center = target.getBoundingBox().getCenter(), rel = center.subtract(eye);
+            double along = rel.dot(look);
+            if (along < 0 || along > reach) continue;
+            double sideSq = rel.subtract(look.scale(along)).lengthSqr();
+            double radius = 0.75D + target.getBbWidth() * 0.5D;
+            if (sideSq <= radius * radius && along < bestAlong && clearLine(player.level(), eye, center, player)) {
+                best = target;
+                bestAlong = along;
+            }
+        }
+        return best;
+    }
+
+    private static boolean clearLine(net.minecraft.world.level.Level level, Vec3 a, Vec3 b, net.minecraft.world.entity.Entity source) {
+        return level.clip(new net.minecraft.world.level.ClipContext(a, b, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+            net.minecraft.world.level.ClipContext.Fluid.NONE, source)).getType() == net.minecraft.world.phys.HitResult.Type.MISS;
+    }
+
+    /** Smash effects: a sweep burst and crits at the impact; a ground or wall slam kicks up the block's dust. */
+    private static void smashEffects(ServerLevel level, ServerPlayer player, SmashImpact impact) {
+        Vec3 p = impact.point;
+        level.sendParticles(ParticleTypes.SWEEP_ATTACK, p.x, p.y, p.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+        int ring = (int)Math.ceil(impact.radius * 6.0D);
+        for (int i = 0; i < ring; i++) {
+            double a = i * Math.PI * 2.0D / ring;
+            level.sendParticles(ParticleTypes.CRIT, p.x + Math.cos(a) * impact.radius, p.y,
+                p.z + Math.sin(a) * impact.radius, 1, 0.0D, 0.05D, 0.0D, 0.05D);
+        }
+        if (impact.kind == SmashImpact.BLOCK && impact.block != null && !impact.block.isAir()
+            && impact.block.getRenderShape() != net.minecraft.world.level.block.RenderShape.INVISIBLE) {
+            level.sendParticles(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, impact.block),
+                p.x, p.y, p.z, 24, impact.radius * 0.35D, 0.1D, impact.radius * 0.35D, 0.15D);
+            var sound = impact.block.getSoundType(level, net.minecraft.core.BlockPos.containing(p), player);
+            level.playSound(null, p.x, p.y, p.z, sound.getBreakSound(), SoundSource.PLAYERS, 1.0F, sound.getPitch() * 0.6F);
+            level.playSound(null, p.x, p.y, p.z, SoundEvents.GENERIC_BIG_FALL, SoundSource.PLAYERS, 0.9F, 0.7F);
+        }
     }
 
     private static void applyMorningStarFracture(ServerLevel level, LivingEntity target,
@@ -1131,8 +1294,10 @@ public final class CombatEvents {
                 target -> validTarget(player, target) && player.hasLineOfSight(target)
                     && horizontalDistanceSqr(player, target) <= radius * radius
                     && Math.abs(target.getY(0.5D) - player.getY(0.5D)) <= vertical)) {
+            float crit = beginHit(player, target);
+            if (crit < 0.0F) continue;
             target.invulnerableTime = 0;
-            hit |= target.hurt(source, effectiveMeleeDamage(player, target, source, attackStrength));
+            hit |= target.hurt(source, effectiveMeleeDamage(player, target, source, attackStrength) * crit);
         }
         if (hit) flail.hurtAndBreak(1, player, e -> e.broadcastBreakEvent(EquipmentSlot.MAINHAND));
         player.resetAttackStrengthTicker();
@@ -1327,12 +1492,17 @@ public final class CombatEvents {
         for (LivingEntity target : targets) {
             AABB box = target.getBoundingBox().inflate(radius);
             if (!box.contains(from) && !box.contains(to) && box.clip(from, to).isEmpty()) continue;
+            // The ball must reach the target without passing through a block.
+            Vec3 center = target.getBoundingBox().getCenter();
+            if (!clearLine(level, nearestOnSegment(from, to, center), center, player)) continue;
+            float crit = beginHit(player, target);
+            if (crit < 0.0F) continue;
             already.add(target.getId());
             target.invulnerableTime = 0;
             float damage = EnchantmentBridge.modifyDamage(level, weapon, target, source, base);
             float finalKnockback = EnchantmentBridge.modifyKnockback(level, weapon, target, source, knockback);
             if (full) damage = compensateForArmor(target, damage, tier.armorPiercePercent() / 100.0F);
-            if (!target.hurt(source, damage)) continue;
+            if (!target.hurt(source, damage * crit)) continue;
             target.knockback(finalKnockback, -push.x, -push.z);
             EnchantmentBridge.doPostAttackEffectsWithItemSource(level, target, source, weapon);
             weapon.hurtAndBreak(1, player, e -> e.broadcastBreakEvent(EquipmentSlot.MAINHAND));
@@ -1466,6 +1636,11 @@ public final class CombatEvents {
             AABB targetBox = target.getBoundingBox().inflate(0.85D, 1.0D, 0.85D);
             if (!targetBox.contains(start) && !targetBox.contains(end)
                 && targetBox.clip(start, end).isEmpty()) continue;
+            // The ball must reach the target without passing through a block.
+            Vec3 center = target.getBoundingBox().getCenter();
+            if (!clearLine(level, nearestOnSegment(start, end, center), center, player)) continue;
+            float crit = beginHit(player, target);
+            if (crit < 0.0F) continue;
             BallState flight = BALLS.get(player.getUUID());
             boolean thrown = flight != null && flight.releasing;
             if (thrown) target.invulnerableTime = 0;
@@ -1477,7 +1652,7 @@ public final class CombatEvents {
                 : knockback;
             if (thrown && flight.charge >= TierEffects.maxBallCharges(player, tier))
                 damage = compensateForArmor(target, damage, tier.armorPiercePercent() / 100.0F);
-            if (target.hurt(source, damage)) {
+            if (target.hurt(source, damage * crit)) {
                 if (firstHit == null) firstHit = target.getBoundingBox().getCenter();
                 target.knockback(finalKnockback, -direction.x, -direction.z);
                 if (applyEnchantments) EnchantmentBridge.doPostAttackEffectsWithItemSource(level, target, source, weapon);
@@ -1568,11 +1743,14 @@ public final class CombatEvents {
             return;
         }
         for (LivingEntity target : ((ServerLevel)player.level()).getEntitiesOfClass(LivingEntity.class,
-                player.getBoundingBox().move(forward.scale(0.8D)).inflate(0.7D, 0.4D, 0.7D), target -> validTarget(player, target))) {
+                player.getBoundingBox().move(forward.scale(0.8D)).inflate(0.7D, 0.4D, 0.7D),
+                target -> validTarget(player, target) && player.hasLineOfSight(target))) {
             boolean magicLog=ModEnchantments.level(player,player.getMainHandItem(),ModEnchantments.MAGIC_LOG)>0;
             DamageSource ramSource=magicLog?player.damageSources().magic():player.damageSources().playerAttack(player);
-            if (state.hit.add(target.getId()) && target.hurt(ramSource,
-                    (float)player.getAttributeValue(Attributes.ATTACK_DAMAGE) * state.damageMultiplier)) {
+            if (!state.hit.add(target.getId())) continue;
+            float crit = beginHit(player, target);
+            if (crit >= 0.0F && target.hurt(ramSource,
+                    (float)player.getAttributeValue(Attributes.ATTACK_DAMAGE) * state.damageMultiplier * crit)) {
                 // Charge hits shove hard; Knockback adds its usual 0.5 per level.
                 target.knockback(1.5D + 0.5D * EnchantmentHelper.getItemEnchantmentLevel(
                     net.minecraft.world.item.enchantment.Enchantments.KNOCKBACK, player.getMainHandItem()),
@@ -1661,10 +1839,13 @@ public final class CombatEvents {
         ServerLevel level = (ServerLevel)player.level();
         ItemStack bulwark = active;
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(4.0D),
-                target -> validTarget(player, target) && player.distanceToSqr(target) <= 16.0D)) {
+                target -> validTarget(player, target) && player.distanceToSqr(target) <= 16.0D
+                    && player.hasLineOfSight(target))) {
+            float crit = beginHit(player, target);
+            if (crit < 0.0F) continue;
             boolean hit;
             BULWARK_BASH_DAMAGE.set(true);
-            try { hit = target.hurt(player.damageSources().playerAttack(player), damage); }
+            try { hit = target.hurt(player.damageSources().playerAttack(player), damage * crit); }
             finally { BULWARK_BASH_DAMAGE.remove(); }
             if (hit) {
                 target.knockback(1.4D, player.getX() - target.getX(), player.getZ() - target.getZ());
@@ -1783,7 +1964,7 @@ public final class CombatEvents {
         return !id.contains("drown") && !id.contains("starve") && !id.contains("cactus")
             && !id.contains("inwall") && !id.contains("hotfloor") && !id.contains("outofworld");
     }
-    private static float bulwarkDamage(Player player) {
+    public static float bulwarkDamage(Player player) {
         return BULWARK_BASE_DAMAGE + player.getArmorValue() * BULWARK_ARMOR_DAMAGE;
     }
     private static ItemStack equippedShield(Player player, ArsenalShieldItem.Type type) {
@@ -1803,6 +1984,48 @@ public final class CombatEvents {
             RAM_CRASHED, MORNING_STARS, LAST_CLAW_OFFHAND, LAST_SCIMITAR_ATTACK, PENDING_MELEE, PENDING_BULWARK,
             TARTSY_DASH_UNTIL, TARTSY_DASH_HITS, BLADE_STAFF_REFLECT_UNTIL, BLADE_STAFF_EFFECT_BASELINE,
             PENDING_BLADE_STAFF_EFFECTS)) map.remove(id);
+    }
+    /** No solid block between the middles of two entities (blocks without collision don't count). */
+    static boolean clearPath(net.minecraft.world.level.Level level, net.minecraft.world.entity.Entity from, net.minecraft.world.entity.Entity to) {
+        var a = from.getBoundingBox().getCenter();
+        var b = to.getBoundingBox().getCenter();
+        return level.clip(new net.minecraft.world.level.ClipContext(a, b, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+            net.minecraft.world.level.ClipContext.Fluid.NONE, from)).getType() == net.minecraft.world.phys.HitResult.Type.MISS;
+    }
+    /** Set while Arsenal posts its own AttackEntityEvent, so Arsenal's handlers leave it alone. */
+    private static final ThreadLocal<Boolean> POSTING_HIT = ThreadLocal.withInitial(() -> false);
+
+    /**
+     * Arsenal's own hits deal damage directly, so vanilla never posts its attack and
+     * critical-hit events for them. Post both, as a vanilla swing would, so other mods
+     * see these hits: protection mods may cancel them, and crit mods (Bountiful Baubles'
+     * Pendant of Wrath...) react or force a critical hit.
+     * @return the damage multiplier (1, or the crit modifier when a mod forces a crit),
+     *         or -1 when another mod cancelled the hit
+     */
+    static float beginHit(Player player, net.minecraft.world.entity.Entity target) {
+        POSTING_HIT.set(true);
+        try {
+            if (net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new AttackEntityEvent(player, target))) return -1.0F;
+        } finally {
+            POSTING_HIT.set(false);
+        }
+        var crit = new net.minecraftforge.event.entity.player.CriticalHitEvent(player, target, 1.5F, false);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(crit);
+        if (crit.getResult() == net.minecraftforge.eventbus.api.Event.Result.ALLOW) {
+            player.crit(target);
+            return crit.getDamageModifier();
+        }
+        return 1.0F;
+    }
+
+    /** The point of segment a-b nearest to p. */
+    private static Vec3 nearestOnSegment(Vec3 a, Vec3 b, Vec3 p) {
+        Vec3 ab = b.subtract(a);
+        double len = ab.lengthSqr();
+        if (len < 1.0E-9D) return a;
+        double t = Math.max(0.0D, Math.min(1.0D, p.subtract(a).dot(ab) / len));
+        return a.add(ab.scale(t));
     }
     private static float bladeStaffReflection(Player player, WeaponTier tier, LivingEntity attacker, float incoming) {
         if(tier.baseline()==WeaponTier.WOOD)return 1.0F;
@@ -1867,6 +2090,7 @@ public final class CombatEvents {
         final WeaponTier tier;
         long lastHeartbeat;
         boolean chimed;
+        float strength = 1.0F;
         MorningStarState(long started, WeaponTier tier) {
             this.started = this.lastHeartbeat = started;
             this.tier = tier;

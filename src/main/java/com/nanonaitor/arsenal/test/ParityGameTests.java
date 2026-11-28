@@ -82,6 +82,38 @@ public final class ParityGameTests {
         h.succeed();
     }
     @GameTest(template="empty",templateNamespace="forge")
+    public static void bulwarkBashStopsAtWalls(GameTestHelper h) {
+        var p=player(h);var pos=h.absolutePos(new net.minecraft.core.BlockPos(1,1,1));
+        p.setPos(pos.getX()+.5D,pos.getY(),pos.getZ()+.5D);
+        p.setItemSlot(EquipmentSlot.MAINHAND,new ItemStack(ModItems.SUN_WAR.get()));
+        p.startUsingItem(net.minecraft.world.InteractionHand.MAIN_HAND);
+        for(int x=0;x<=2;x++)for(int y=1;y<=2;y++)h.setBlock(new net.minecraft.core.BlockPos(x,y,2),net.minecraft.world.level.block.Blocks.STONE);
+        var target=h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE,new net.minecraft.core.BlockPos(1,1,3));
+        target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);target.setHealth(100);
+        CombatEvents.handleControl(p,com.nanonaitor.arsenal.network.ModNetwork.BULWARK_BASH,true);
+        h.assertTrue(target.getHealth()==100,"A bash does not reach through a wall: "+target.getHealth());
+        h.succeed();
+    }
+    @GameTest(template="empty",templateNamespace="forge")
+    public static void arsenalHitsPostCriticalHitNotice(GameTestHelper h) {
+        var p=player(h);var pos=h.absolutePos(new net.minecraft.core.BlockPos(1,1,1));
+        p.setPos(pos.getX()+.5D,pos.getY(),pos.getZ()+.5D);
+        p.setItemSlot(EquipmentSlot.MAINHAND,new ItemStack(ModItems.SUN_WAR.get()));
+        p.startUsingItem(net.minecraft.world.InteractionHand.MAIN_HAND);p.resetAttackStrengthTicker();
+        var target=h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE,new net.minecraft.core.BlockPos(1,1,3));
+        target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);target.setHealth(100);
+        int[] notices={0};boolean[] crit={false};
+        java.util.function.Consumer<net.minecraftforge.event.entity.player.CriticalHitEvent> listener=e->{
+            if(e.getTarget()==target){notices[0]++;crit[0]|=e.isVanillaCritical();}};
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(listener);
+        try{CombatEvents.handleControl(p,com.nanonaitor.arsenal.network.ModNetwork.BULWARK_BASH,true);}
+        finally{net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(listener);}
+        h.assertTrue(notices[0]==1,"A Bulwark bash posts one critical-hit notice: "+notices[0]);
+        h.assertTrue(!crit[0],"The notice is not a critical hit");
+        h.assertTrue(target.getHealth()<100,"The bash still lands");
+        h.succeed();
+    }
+    @GameTest(template="empty",templateNamespace="forge")
     public static void staffSweepAndClawMiningRestrictions(GameTestHelper h) {
         var staff=new ItemStack(ModItems.get(WeaponKind.BLADE_STAFF,WeaponTier.IRON).get());
         h.assertTrue(!staff.canPerformAction(net.minecraftforge.common.ToolActions.SWORD_SWEEP),"Staff cannot add vanilla sweep to its own splash");

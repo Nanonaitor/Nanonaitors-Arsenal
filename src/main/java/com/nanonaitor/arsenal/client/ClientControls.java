@@ -173,7 +173,7 @@ public final class ClientControls {
         }
         boolean emptyOffhand = player.getOffhandItem().isEmpty();
         if (weapon.kind() == WeaponKind.MORNING_STAR) {
-            if (attack && !morningStarCharging && player.getAttackStrengthScale(0.5F) >= 1.0F) {
+            if (attack && !morningStarCharging) {
                 morningStarCharging = true;
                 morningStarStarted = now;
                 lastMorningStarHeartbeat = now;
@@ -280,7 +280,12 @@ public final class ClientControls {
         }
         if (weapon.kind() == WeaponKind.BATTERING_RAM) {
             if (ramCrashLock && !minecraft.options.keyUse.isDown()) ramCrashLock = false;
-            boolean charging = minecraft.screen == null && minecraft.options.keyUse.isDown() && !ramCrashLock
+            boolean useDown = minecraft.options.keyUse.isDown();
+            // Right-clicking a chest, door, villager...: use it, and charge only on a new press.
+            if (useDown && !ramUseWasDown && !ramLocked && aimsAtUsable(minecraft)) ramInteractLock = true;
+            if (!useDown) ramInteractLock = false;
+            ramUseWasDown = useDown;
+            boolean charging = minecraft.screen == null && useDown && !ramCrashLock && !ramInteractLock
                 && emptyOffhand && (player.isCreative() || player.getFoodData().getFoodLevel() > 6);
             if (charging) {
                 if (!ramLocked) {
@@ -322,12 +327,23 @@ public final class ClientControls {
         }
     }
 
+    /** The crosshair is on a block or an entity (not crouching), which vanilla may use instead of the item. */
+    private static boolean aimsAtWorld(LocalPlayer player) {
+        var hit = Minecraft.getInstance().hitResult;
+        return hit != null && hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS && !player.isSecondaryUseActive();
+    }
+
     private static boolean interaction(InputEvent.InteractionKeyMappingTriggered event) {
         var current = Minecraft.getInstance().player;
         if(current != null && event.isUseItem()
             && current.getMainHandItem().getItem() instanceof ArsenalWeaponItem
             && (current.getOffhandItem().getItem() instanceof net.minecraft.world.item.ShieldItem
                 || current.getOffhandItem().canPerformAction(net.minecraftforge.common.ToolActions.SHIELD_BLOCK))) {
+            if (aimsAtWorld(current)) {
+                // Chests, doors, villagers...: vanilla tries them first and raises the shield otherwise.
+                ModNetwork.send(ModNetwork.CANCEL_WEAPON_INPUTS,true);
+                return false;
+            }
             if (!current.isUsingItem() || current.getUsedItemHand()!=InteractionHand.OFF_HAND) {
                 ModNetwork.send(ModNetwork.CANCEL_WEAPON_INPUTS,true);
                 var mode=Minecraft.getInstance().gameMode;
@@ -337,7 +353,9 @@ public final class ClientControls {
         }
         if(current!=null && event.isUseItem() && isScimitar(current.getOffhandItem())
             && !isScimitar(current.getMainHandItem())
-            && current.getMainHandItem().getItem() instanceof ArsenalWeaponItem) {
+            && current.getMainHandItem().getItem() instanceof ArsenalWeaponItem
+            && !(Minecraft.getInstance().hitResult instanceof net.minecraft.world.phys.BlockHitResult hit
+                && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK)) {
             event.setSwingHand(false); return true;
         }
         if (current != null && event.isAttack()
@@ -648,6 +666,29 @@ public final class ClientControls {
     public static boolean flailActive() { return flailWasDown; }
     public static boolean ramActive() { return ramLocked; }
 
+    /** Use was pressed on something usable: no charge until use is let go. */
+    private static boolean ramInteractLock, ramUseWasDown;
+
+    /** The crosshair is on a block or mob that right-click uses (a block entity, door, bed, villager...). */
+    static boolean aimsAtUsable(Minecraft minecraft) {
+        var hit = minecraft.hitResult;
+        if (hit instanceof net.minecraft.world.phys.EntityHitResult entityHit)
+            return !(entityHit.getEntity() instanceof net.minecraft.world.entity.monster.Enemy);
+        if (!(hit instanceof net.minecraft.world.phys.BlockHitResult blockHit)
+            || hit.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK || minecraft.level == null) return false;
+        var pos = blockHit.getBlockPos();
+        if (minecraft.level.getBlockEntity(pos) != null) return true;
+        var block = minecraft.level.getBlockState(pos).getBlock();
+        return block instanceof net.minecraft.world.level.block.DoorBlock
+            || block instanceof net.minecraft.world.level.block.TrapDoorBlock
+            || block instanceof net.minecraft.world.level.block.FenceGateBlock
+            || block instanceof net.minecraft.world.level.block.LeverBlock
+            || block instanceof net.minecraft.world.level.block.ButtonBlock
+            || block instanceof net.minecraft.world.level.block.BedBlock
+            || block instanceof net.minecraft.world.level.block.CraftingTableBlock
+            || block instanceof net.minecraft.world.level.block.AnvilBlock;
+    }
+
     /** Crashed into a wall: no charge until use is let go. */
     private static boolean ramCrashLock;
 
@@ -661,6 +702,15 @@ public final class ClientControls {
     public static boolean morningStarCharging() { return morningStarCharging || debugMorningCharge >= 0.0F; }
     /** Capture tool only: a fixed charge (-1 = off). */
     public static float debugMorningCharge = -1.0F;
+
+    /** Charge quarters a release now would have: -1 when not charging, 0 inside the tap window. */
+    public static int morningStarQuarters(long now) {
+        var player = Minecraft.getInstance().player;
+        if (debugMorningCharge >= 0.0F) return debugMorningCharge < 0.25F ? 0 : Math.min(4, (int)(debugMorningCharge * 4.0F));
+        if (!morningStarCharging || morningStarStarted == Long.MIN_VALUE || player == null) return -1;
+        return com.nanonaitor.arsenal.combat.CombatEvents.morningStarQuarters(Math.max(0L, now - morningStarStarted),
+            com.nanonaitor.arsenal.combat.CombatEvents.morningStarChargeTicks(player.getMainHandItem(), player));
+    }
 
     public static float morningStarChargeProgress(long now) {
         return morningStarChargeProgress(now, Minecraft.getInstance().getFrameTime());

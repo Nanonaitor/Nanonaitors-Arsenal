@@ -5,7 +5,7 @@ import net.minecraftforge.common.ForgeConfigSpec;
 /** Client-only look and sound options; each player sets their own. Changes apply immediately. */
 public final class ArsenalClientConfig {
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
-    public static final ForgeConfigSpec.BooleanValue WEAPON_POSES, ATTACK_SPEED_SWINGS, CHAIN_MATERIAL_COLORS;
+    public static final ForgeConfigSpec.BooleanValue WEAPON_POSES, ATTACK_SPEED_SWINGS, CHAIN_MATERIAL_COLORS, LANDING_MARKER;
     public static final ForgeConfigSpec.DoubleValue SOUND_VOLUME;
     public static final ForgeConfigSpec SPEC;
 
@@ -22,6 +22,12 @@ public final class ArsenalClientConfig {
                 "Draw flail and ball-and-chain chains in each tier's material instead of realistic iron.",
                 "Off (default): every chain is dark iron; Living and Sentient chains are red (tendon).")
             .define("chainMaterialColors", false);
+        BUILDER.pop();
+        BUILDER.push("morningStar");
+        LANDING_MARKER = BUILDER.comment(
+                "While charging a Morning Star smash, show where it will land and how big the blast is.",
+                "Only with the server's aimedSmash on.")
+            .define("landingMarker", true);
         BUILDER.pop();
         BUILDER.push("sounds");
         SOUND_VOLUME = BUILDER.comment(

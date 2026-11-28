@@ -30,11 +30,11 @@ Controls below use the default attack/use bindings (left/right mouse).
 
 | Weapon | Behavior / controls |
 | --- | --- |
-| Morning Star | Hold Attack to charge, release to sweep. Full charge applies stacking Armor Fracture and a 20% Stunned chance. |
+| Morning Star | Tap Attack (released within 0.25 s) for a normal hit, scaled by the attack cooldown. Hold to charge a smash (a marker shows where it lands) that lands where you look: on an enemy, the ground or a wall (in open air it is smaller and weaker). Each charge quarter adds +10% damage and a bigger blast that doesn't pass through blocks. Full charge applies stacking Armor Fracture and a 20% Stunned chance. |
 | Scimitar | Blocking an attack while holding a scimitar (cross-guard or any shield) makes the next scimitar hit or bash deal x1.3 for 5 seconds. Paired blades alternate attacks; hold Use to cross-guard; Attack while guarding to bash. A lone offhand Scimitar can attack with Use. |
 | Claws | Empty offhand creates a linked matching claw. Attack/Use drive each hand; fully charged paired hits bypass normal hit immunity with a shared four-tick minimum per player/target. No guaranteed combo critical. |
 | Flail | Hold Attack for timed area strikes and the rendered chain/spike-ball orbit. |
-| Battering Ram | Hold Use with an empty offhand to charge forward and crush eligible blocks. Attack normally for extra knockback (Knockback adds to it). Ramming into a wall you can't break stops the charge with a thump and a bounce; release Use to charge again. Hunger must exceed three bars; charge direction is locked. |
+| Battering Ram | Hold Use with an empty offhand to charge forward and crush eligible blocks. Attack normally for extra knockback (Knockback adds to it). Right-clicking a chest, door, villager or other usable thing uses it instead of charging. Ramming into a wall you can't break stops the charge with a thump and a bounce; release Use to charge again. Hunger must exceed three bars; charge direction is locked. |
 | Ball & Chain | Hold Attack to wind, release to throw/return. Hold Use while winding for faster rotation. Crouch + Use with an empty offhand to guard; Knockback shoves blocked melee attackers. A raised Defender keeps the wind-up and throw going. |
 | Blade Staff | Normal attack controls; hits splash nearby enemies. Use for a one-second combat reflection window. Does not block environmental damage. |
 | Tartsy Shield | Use to guard; Attack while guarding to dash. A confirmed dash hit primes a critical hit. |
@@ -87,7 +87,7 @@ Generated on first launch: `config/nanonaitors_arsenal-common.toml`.
 - `weapons`: crafting switches per family/shield. Disabled recipes do **not** delete items.
 - `enchantments`: enable switches and effective Long Chain/Rotation Force caps.
 - `reach`: flail radius, Ball & Chain winding reach and throw reach per charge.
-- `morningStar`: full-charge duration.
+- `morningStar`: full-charge duration, and `aimedSmash` (true: the smash lands where you look; false: the classic flat sweep in front of you).
 - `compatibility`: shield enchanting, matching armor bonuses, Stunned blacklist,
   and living evolution health threshold.
 - `scimitars`: `counterMultiplier` (1.3) and `counterWindowSeconds` (5) for the block counter.
@@ -99,7 +99,7 @@ Generated on first launch: `config/nanonaitors_arsenal-common.toml`.
 
 Client options (`config/nanonaitors_arsenal-client.toml`, each player sets their own,
 applied immediately): `animations.weaponPoses`, `animations.attackSpeedSwings`,
-`animations.chainMaterialColors` (off: iron chains, red for Living/Sentient) and
+`animations.chainMaterialColors` (off: iron chains, red for Living/Sentient), `morningStar.landingMarker` and
 `sounds.volume` (0 to 2) for Arsenal's own sounds.
 
 Custom materials (`config/nanonaitors_arsenal-materials.toml`): up to eight of your

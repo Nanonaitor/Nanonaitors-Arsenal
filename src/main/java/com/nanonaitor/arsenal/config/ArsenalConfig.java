@@ -7,6 +7,7 @@ public final class ArsenalConfig {
     public static final ForgeConfigSpec.IntValue LONG_CHAIN_MAX_LEVEL;
     public static final ForgeConfigSpec.IntValue ROTATION_FORCE_MAX_LEVEL;
     public static final ForgeConfigSpec.DoubleValue MORNING_STAR_CHARGE_SECONDS;
+    public static final ForgeConfigSpec.BooleanValue MORNING_STAR_AIMED_SMASH;
     public static final ForgeConfigSpec.DoubleValue FLAIL_REACH, BALL_WINDUP_REACH, BALL_THROW_REACH;
     public static final ForgeConfigSpec.BooleanValue SHIELD_ENCHANTMENTS, MATCHING_ARMOR_BONUSES, ENABLE_CUSTOM_ENCHANTMENTS, MOB_EQUIPMENT;
     public static final ForgeConfigSpec.DoubleValue MOB_REPLACEMENT_CHANCE;
@@ -44,8 +45,13 @@ public final class ArsenalConfig {
         BUILDER.pop();
         BUILDER.push("morningStar");
         MORNING_STAR_CHARGE_SECONDS = BUILDER.comment(
-            "Seconds required for a Morning Star to reach full charge. The attack gains one 10% damage step per quarter charge.")
+            "Seconds required for a Morning Star to reach full charge. Each quarter of charge adds 10% damage and widens the smash's blast.")
             .defineInRange("fullChargeSeconds", 2.0D, 0.25D, 60.0D);
+        MORNING_STAR_AIMED_SMASH = BUILDER.comment(
+            "True: a charged smash lands where you look (on a foe, the ground or a wall) with a round blast.",
+            "False: the classic smash, a flat sweep in front of you that widens with charge.",
+            "Taps (released within 0.25 s) are normal hits either way, and neither passes through walls.")
+            .define("aimedSmash", true);
         BUILDER.pop();
         BUILDER.push("scimitars");
         SCIMITAR_COUNTER_MULTIPLIER=BUILDER.comment(

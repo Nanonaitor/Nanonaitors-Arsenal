@@ -6,4 +6,6 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface LivingDamageAccessor {
     @Accessor("lastHurt") float arsenal$getLastHurt();
     @Accessor("lastHurt") void arsenal$setLastHurt(float value);
+    /** Game tests: a fake player is never ticked, so its attack cooldown is set directly. */
+    @Accessor("attackStrengthTicker") void arsenal$setAttackStrengthTicker(int value);
 }

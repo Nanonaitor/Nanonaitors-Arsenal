@@ -22,6 +22,7 @@ public final class SyncedConfig {
         values.put("ballWindupReach", ArsenalConfig.BALL_WINDUP_REACH.get());
         values.put("ballThrowReach", ArsenalConfig.BALL_THROW_REACH.get());
         values.put("morningStarSeconds", ArsenalConfig.MORNING_STAR_CHARGE_SECONDS.get());
+        values.put("morningStarAimedSmash", ArsenalConfig.MORNING_STAR_AIMED_SMASH.get() ? 1.0D : 0.0D);
         values.put("longChainMax", (double)ArsenalConfig.LONG_CHAIN_MAX_LEVEL.get());
         values.put("rotationForceMax", (double)ArsenalConfig.ROTATION_FORCE_MAX_LEVEL.get());
         values.put("counterMultiplier", ArsenalConfig.SCIMITAR_COUNTER_MULTIPLIER.get());

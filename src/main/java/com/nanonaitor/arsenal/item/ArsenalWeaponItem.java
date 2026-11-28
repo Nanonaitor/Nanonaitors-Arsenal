@@ -165,8 +165,11 @@ public class ArsenalWeaponItem extends net.minecraft.world.item.SwordItem {
         lines.add(Component.literal(summary()));
         switch (kind) {
             case MORNING_STAR -> {
-                lines.add(Component.literal("Each charge quarter adds +10% damage.").withStyle(ChatFormatting.GOLD));
-                lines.add(Component.literal("Full charge: wide strike, Armor Fracture and 20% Stun chance.").withStyle(ChatFormatting.YELLOW));
+                lines.add(Component.literal(com.nanonaitor.arsenal.combat.CombatEvents.aimedSmash()
+                    ? "The smash lands where you look: on a foe, the ground or a wall."
+                    : "The smash sweeps a wide arc in front of you.").withStyle(ChatFormatting.GOLD));
+                lines.add(Component.literal("Charge increases damage and blast size.").withStyle(ChatFormatting.GOLD));
+                lines.add(Component.literal("Full charge: Armor Fracture and 20% Stun chance.").withStyle(ChatFormatting.YELLOW));
                 lines.add(Component.literal("Caps at " + tier.fractureCap + " stacks; 30 secs on mobs, 10 secs on players.").withStyle(ChatFormatting.GRAY));
             }
             case SCIMITAR -> {
@@ -236,7 +239,7 @@ public class ArsenalWeaponItem extends net.minecraft.world.item.SwordItem {
     }
     private String summary() {
         return switch (kind) {
-            case MORNING_STAR -> "Hold attack to charge a sweeping strike.";
+            case MORNING_STAR -> "Tap to hit; hold attack to charge a smash.";
             case SCIMITAR -> "Fast blade that counters after a block.";
             case CLAWS -> "Hold left/right click to auto-attack.";
             case LINKED_CLAWS -> "Linked to the matching main-hand claws.";

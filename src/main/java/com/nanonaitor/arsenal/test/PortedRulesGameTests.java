@@ -321,6 +321,168 @@ public final class PortedRulesGameTests {
         h.succeed();
     }
 
+    private static net.minecraft.world.entity.monster.Zombie zombieAt(GameTestHelper h, int x, int z) {
+        var zombie = h.spawn(EntityType.ZOMBIE, new BlockPos(x, 1, z));
+        zombie.setNoAi(true);
+        zombie.getAttribute(Attributes.ARMOR).setBaseValue(0);
+        zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
+        zombie.setHealth(100);
+        return zombie;
+    }
+
+    @GameTest(template = "empty", templateNamespace = "forge")
+    public static void morningStarSmashLandsWhereYouLook(GameTestHelper h) {
+        var stone = net.minecraft.world.level.block.Blocks.STONE;
+        for (int x = -1; x <= 3; x++) for (int z = 0; z <= 6; z++) h.setBlock(new BlockPos(x, 0, z), stone);
+        // A wall between the impact and a zombie further on.
+        for (int x = -1; x <= 3; x++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, 4), stone);
+        var p = player(h, "MorningSmash");
+        p.setItemSlot(EquipmentSlot.MAINHAND, weapon(WeaponKind.MORNING_STAR, WeaponTier.IRON));
+        var near = zombieAt(h, 1, 3);
+        var walled = zombieAt(h, 1, 5);
+        double reach = p.getAttributeValue(net.minecraftforge.common.ForgeMod.ENTITY_REACH.get());
+        // Full charge aimed 55 degrees down: a floor slam.
+        p.setXRot(55.0F);
+        var slam = CombatEvents.smashImpact(p, reach, 4, 0);
+        h.assertTrue(slam.kind == CombatEvents.SmashImpact.BLOCK, "Aiming down hits the floor: " + slam.kind);
+        h.assertTrue(Math.abs(slam.radius - 3.0D) < 1e-9, "Full-charge radius is 3: " + slam.radius);
+        h.assertTrue(slam.targets.contains(near), "The zombie next to the impact is hit");
+        h.assertTrue(!slam.targets.contains(walled), "The zombie behind the wall is not");
+        // One quarter with Luna I: (1 + 0.5) x 1.25.
+        h.assertTrue(Math.abs(CombatEvents.smashImpact(p, reach, 1, 1).radius - 1.875D) < 1e-9, "Quarter + Luna radius");
+        // Aimed 35 degrees up: open air, smaller blast, nothing in it.
+        p.setXRot(-35.0F);
+        var air = CombatEvents.smashImpact(p, reach, 4, 0);
+        h.assertTrue(air.kind == CombatEvents.SmashImpact.AIR, "Aiming up into the sky is an air impact: " + air.kind);
+        h.assertTrue(Math.abs(air.radius - 1.8D) < 1e-9, "Air blast is 0.6x: " + air.radius);
+        h.assertTrue(!air.targets.contains(walled), "The air blast does not reach past the wall");
+        // Level at the zombie: it is the impact.
+        p.setXRot(0.0F);
+        var direct = CombatEvents.smashImpact(p, reach, 4, 0);
+        h.assertTrue(direct.kind == CombatEvents.SmashImpact.ENTITY && direct.targets.contains(near), "Aiming at a foe lands on it");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "forge")
+    public static void arsenalHitsPostAttackAndCritEvents(GameTestHelper h) {
+        var p = player(h, "HitEvents");
+        p.setItemSlot(EquipmentSlot.MAINHAND, weapon(WeaponKind.MORNING_STAR, WeaponTier.IRON));
+        ((com.nanonaitor.arsenal.mixin.LivingDamageAccessor)p).arsenal$setAttackStrengthTicker(100);
+        var plain = zombieAt(h, 1, 3);
+        CombatEvents.handleControl(p, ModNetwork.MORNING_STAR, true);
+        CombatEvents.handleControl(p, ModNetwork.MORNING_STAR, false);
+        float normal = 100 - plain.getHealth();
+        h.assertTrue(normal > 0.0F, "A full-strength tap hits: Arsenal's own attack event is not cancelled by Arsenal");
+        plain.discard();
+
+        var critTarget = zombieAt(h, 1, 3);
+        java.util.function.Consumer<net.minecraftforge.event.entity.player.CriticalHitEvent> forceCrit = e -> {
+            if (e.getTarget() == critTarget) e.setResult(net.minecraftforge.eventbus.api.Event.Result.ALLOW); };
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(forceCrit);
+        try {
+            ((com.nanonaitor.arsenal.mixin.LivingDamageAccessor)p).arsenal$setAttackStrengthTicker(100);
+            CombatEvents.handleControl(p, ModNetwork.MORNING_STAR, true);
+            CombatEvents.handleControl(p, ModNetwork.MORNING_STAR, false);
+        } finally { net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(forceCrit); }
+        float crit = 100 - critTarget.getHealth();
+        h.assertTrue(Math.abs(crit - normal * 1.5F) < 0.01F, "A crit forced by another mod deals x1.5: " + crit + " vs " + normal);
+        critTarget.discard();
+
+        var guarded = zombieAt(h, 1, 3);
+        java.util.function.Consumer<net.minecraftforge.event.entity.player.AttackEntityEvent> cancel = e -> {
+            if (e.getTarget() == guarded) e.setCanceled(true); };
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(cancel);
+        try {
+            ((com.nanonaitor.arsenal.mixin.LivingDamageAccessor)p).arsenal$setAttackStrengthTicker(100);
+            CombatEvents.handleControl(p, ModNetwork.MORNING_STAR, true);
+            CombatEvents.handleControl(p, ModNetwork.MORNING_STAR, false);
+        } finally { net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(cancel); }
+        h.assertTrue(guarded.getHealth() == 100, "A hit another mod cancels deals nothing: " + guarded.getHealth());
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "forge")
+    public static void bulwarkPunchKeepsItsStrength(GameTestHelper h) {
+        var p = player(h, "BulwarkPunch");
+        p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(com.nanonaitor.arsenal.registry.ModItems.SUN_WAR.get()));
+        ((com.nanonaitor.arsenal.mixin.LivingDamageAccessor)p).arsenal$setAttackStrengthTicker(100);
+        var target = zombieAt(h, 1, 3);
+        CombatEvents.handleControl(p, ModNetwork.BULWARK_ATTACK, false);
+        float dealt = 100 - target.getHealth();
+        float full = CombatEvents.bulwarkDamage(p);
+        h.assertTrue(Math.abs(dealt - full) < 0.01F, "A full-strength punch deals full damage: " + dealt + " vs " + full);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "forge")
+    public static void morningStarClassicSweepIsFlat(GameTestHelper h) {
+        // Called directly: switching aimedSmash in a test would rewrite the config file mid-run.
+        var stone = net.minecraft.world.level.block.Blocks.STONE;
+        for (int z = 1; z <= 3; z++) for (int y = 1; y <= 2; y++) h.setBlock(new BlockPos(2, y, z), stone);
+        var p = player(h, "ClassicSweep");
+        p.setItemSlot(EquipmentSlot.MAINHAND, weapon(WeaponKind.MORNING_STAR, WeaponTier.IRON));
+        var ahead = zombieAt(h, 1, 3);
+        var walled = zombieAt(h, 3, 2);
+        double reach = p.getAttributeValue(net.minecraftforge.common.ForgeMod.ENTITY_REACH.get());
+        for (float pitch : new float[] {55.0F, -35.0F}) {
+            p.setXRot(pitch);
+            var hit = CombatEvents.classicSweep(p, reach, 4, 0);
+            h.assertTrue(hit.contains(ahead), "Aimed " + pitch + ": the sweep stays flat and hits the zombie ahead");
+            h.assertTrue(!hit.contains(walled), "Aimed " + pitch + ": not the one to the side behind a wall");
+        }
+        p.setXRot(0.0F);
+        h.assertTrue(!CombatEvents.classicSweep(p, reach, 1, 0).contains(walled), "A quarter charge is narrow");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "forge")
+    public static void morningStarTapWindowIsQuarterSecond(GameTestHelper h) {
+        h.assertTrue(CombatEvents.morningStarQuarters(4, 40) == 0, "Released within 5 ticks: a tap");
+        h.assertTrue(CombatEvents.morningStarQuarters(5, 40) == 1, "Just past it: at least a quarter-1 smash");
+        h.assertTrue(CombatEvents.morningStarQuarters(20, 40) == 2 && CombatEvents.morningStarQuarters(80, 40) == 4, "Then by quarters");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "forge")
+    public static void morningStarTapHitsWithoutFullCooldown(GameTestHelper h) {
+        var p = player(h, "MorningTap");
+        p.setItemSlot(EquipmentSlot.MAINHAND, weapon(WeaponKind.MORNING_STAR, WeaponTier.IRON));
+        p.resetAttackStrengthTicker();
+        var target = zombieAt(h, 1, 3);
+        float strength = p.getAttackStrengthScale(0.5F);
+        CombatEvents.handleControl(p, ModNetwork.MORNING_STAR, true);
+        CombatEvents.handleControl(p, ModNetwork.MORNING_STAR, false);
+        float dealt = 100 - target.getHealth();
+        float expected = (float)p.getAttributeValue(Attributes.ATTACK_DAMAGE) * (0.2F + strength * strength * 0.8F);
+        h.assertTrue(strength < 0.95F, "The swing was still cooling down: " + strength);
+        h.assertTrue(dealt > 0.0F, "A tap right after a swing still hits");
+        h.assertTrue(Math.abs(dealt - expected) < 0.01F, "Scaled like a vanilla swing: " + dealt + " vs " + expected);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "forge")
+    public static void bladeStaffSplashStopsAtWalls(GameTestHelper h) {
+        var p = player(h, "StaffWall");
+        p.setItemSlot(EquipmentSlot.MAINHAND, weapon(WeaponKind.BLADE_STAFF, WeaponTier.IRON));
+        var struck = dummy(h, 2);
+        var open = h.spawn(EntityType.ZOMBIE, new BlockPos(3, 1, 2));
+        var walled = h.spawn(EntityType.ZOMBIE, new BlockPos(1, 1, 4));
+        for (var z : new net.minecraft.world.entity.monster.Zombie[] {open, walled}) {
+            z.setNoAi(true);
+            z.getAttribute(Attributes.ARMOR).setBaseValue(0);
+            z.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
+            z.setHealth(100);
+        }
+        // A stone wall between the struck zombie and the one 2 blocks behind it.
+        for (int x = 0; x <= 2; x++) for (int y = 1; y <= 2; y++)
+            h.setBlock(new BlockPos(x, y, 3), net.minecraft.world.level.block.Blocks.STONE);
+        struck.hurt(p.damageSources().playerAttack(p), 4);
+        h.assertTrue(struck.getHealth() < 100, "The struck zombie is hit");
+        h.assertTrue(open.getHealth() < 100, "The splash hits a zombie in the open: " + open.getHealth());
+        h.assertTrue(walled.getHealth() == 100, "The splash does not pass through the wall: " + walled.getHealth());
+        h.succeed();
+    }
+
     @GameTest(template = "empty", templateNamespace = "forge", timeoutTicks = 60)
     public static void electricChainLightningHops(GameTestHelper h) {
         var p = player(h, "ChainLightning");

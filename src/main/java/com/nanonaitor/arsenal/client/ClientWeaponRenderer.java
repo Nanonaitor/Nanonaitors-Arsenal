@@ -106,6 +106,7 @@ public final class ClientWeaponRenderer {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             ClawSlashTrails.render(event);
             ArsenalClientFx.render(event);
+            MorningStarMarker.render(event);
         }
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) return;
         Minecraft minecraft = Minecraft.getInstance();
