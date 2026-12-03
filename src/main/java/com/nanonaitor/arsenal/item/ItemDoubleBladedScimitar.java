@@ -29,9 +29,9 @@ public final class ItemDoubleBladedScimitar extends ItemArsenalWeapon {
         "nanonaitors_arsenal", "reflecting");
 
     public ItemDoubleBladedScimitar(WeaponTier tier) {
-        // Vanilla swords deal material damage + 4. This family deals one more.
+        // The same damage as a vanilla sword, swung faster.
         super(tier, "blade_staff",
-            4.0D + tier.getMaterial().getAttackDamage(), -2.0D);
+            3.0D + tier.getMaterial().getAttackDamage(), -2.0D);
         addPropertyOverride(REFLECTING, new IItemPropertyGetter() {
             @Override
             public float apply(ItemStack stack, World world, EntityLivingBase entity) {

@@ -7,25 +7,15 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 
-/** Attack with a Ball and Chain; timed = clicked just as the ball came back. */
+/** Attack with a Ball and Chain. */
 public final class BallAndChainThrowMessage implements IMessage {
-    private boolean timed;
-
     public BallAndChainThrowMessage() {}
 
-    public BallAndChainThrowMessage(boolean timed) {
-        this.timed = timed;
-    }
+    @Override
+    public void fromBytes(ByteBuf buffer) {}
 
     @Override
-    public void fromBytes(ByteBuf buffer) {
-        timed = buffer.readBoolean();
-    }
-
-    @Override
-    public void toBytes(ByteBuf buffer) {
-        buffer.writeBoolean(timed);
-    }
+    public void toBytes(ByteBuf buffer) {}
 
     public static final class Handler
         implements IMessageHandler<BallAndChainThrowMessage, IMessage> {
@@ -34,7 +24,7 @@ public final class BallAndChainThrowMessage implements IMessage {
                                   MessageContext context) {
             EntityPlayerMP player = context.getServerHandler().player;
             player.getServerWorld().addScheduledTask(() ->
-                BallAndChainCombat.requestThrow(player, message.timed));
+                BallAndChainCombat.requestThrow(player));
             return null;
         }
     }

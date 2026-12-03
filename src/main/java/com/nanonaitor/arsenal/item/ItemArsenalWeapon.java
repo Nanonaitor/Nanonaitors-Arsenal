@@ -4,6 +4,7 @@ import com.google.common.collect.HashMultimap;
 import com.google.common.collect.Multimap;
 import com.nanonaitor.arsenal.NanonaitorsArsenal;
 import com.nanonaitor.arsenal.compat.ArsenalCompatManager;
+import com.nanonaitor.arsenal.config.ContentSwitches;
 import com.nanonaitor.arsenal.enchantment.EnchantmentLongChain;
 import com.nanonaitor.arsenal.enchantment.EnchantmentRotationForce;
 import java.util.Collections;
@@ -21,6 +22,7 @@ public abstract class ItemArsenalWeapon extends ItemSword {
     private static final ThreadLocal<Set<Enchantment>> CHECKING_ENCHANTMENTS =
         ThreadLocal.withInitial(() -> Collections.newSetFromMap(new java.util.IdentityHashMap<Enchantment, Boolean>()));
     private final WeaponTier tier;
+    private final String family;
     private final double attackDamageModifier;
     private final double attackSpeedModifier;
     private final float durabilityScale;
@@ -41,6 +43,7 @@ public abstract class ItemArsenalWeapon extends ItemSword {
                                 float durabilityScale) {
         super(tier.getMaterial());
         this.tier = tier;
+        this.family = family;
         this.attackDamageModifier = attackDamageModifier;
         this.attackSpeedModifier = attackSpeedModifier;
         this.durabilityScale = durabilityScale;
@@ -71,10 +74,15 @@ public abstract class ItemArsenalWeapon extends ItemSword {
     }
 
     public final double getDisplayedAttackDamage() {
-        return 1.0D + attackDamageModifier;
+        return (1.0D + attackDamageModifier) * ContentSwitches.damageMultiplier(family);
     }
 
     public final double getDisplayedAttackSpeed() {
+        return getUnscaledAttackSpeed() * ContentSwitches.attackSpeedMultiplier(family);
+    }
+
+    /** Attack speed before the config's multiplier. */
+    public final double getUnscaledAttackSpeed() {
         return 4.0D + attackSpeedModifier;
     }
 
@@ -153,9 +161,9 @@ public abstract class ItemArsenalWeapon extends ItemSword {
         Multimap<String, AttributeModifier> modifiers = HashMultimap.create();
         if (slot == EntityEquipmentSlot.MAINHAND) {
             modifiers.put(SharedMonsterAttributes.ATTACK_DAMAGE.getName(),
-                new AttributeModifier(ATTACK_DAMAGE_MODIFIER, "Weapon modifier", attackDamageModifier, 0));
+                new AttributeModifier(ATTACK_DAMAGE_MODIFIER, "Weapon modifier", getDisplayedAttackDamage() - 1.0D, 0));
             modifiers.put(SharedMonsterAttributes.ATTACK_SPEED.getName(),
-                new AttributeModifier(ATTACK_SPEED_MODIFIER, "Weapon modifier", attackSpeedModifier, 0));
+                new AttributeModifier(ATTACK_SPEED_MODIFIER, "Weapon modifier", getDisplayedAttackSpeed() - 4.0D, 0));
         }
         return modifiers;
     }

@@ -2,7 +2,6 @@ package com.nanonaitor.arsenal.client;
 
 import com.nanonaitor.arsenal.NanonaitorsArsenal;
 import com.nanonaitor.arsenal.combat.BallAndChainCombat;
-import com.nanonaitor.arsenal.combat.BallChargeRules;
 import com.nanonaitor.arsenal.item.ItemBallAndChain;
 import com.nanonaitor.arsenal.network.BallAndChainThrowMessage;
 import com.nanonaitor.arsenal.network.ModNetwork;
@@ -19,9 +18,8 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.relauncher.Side;
 
 /**
- * Paddle ball: attack throws the ball; attacking again just as it comes back
- * knocks it out farther. Too early is a miss, and holding the button throws again
- * at base reach. Holding use (an ordinary item use) spins it, charging up bonus damage.
+ * Attack throws the ball; holding attack, or attacking while it is out, throws it
+ * again as soon as it is back. Holding use (an ordinary item use) spins it, charging up bonus damage.
  */
 @Mod.EventBusSubscriber(modid = NanonaitorsArsenal.MOD_ID, value = Side.CLIENT)
 public final class BallAndChainInputHandler {
@@ -30,11 +28,10 @@ public final class BallAndChainInputHandler {
     private static final long NEVER = -1000L;
 
     private static boolean clicked;
-    private static boolean attackWasDown;
-    /** Clicked before the ball was close enough: this return no longer counts as timed. */
-    private static boolean missed;
-    /** When the last throw gets back to the hand, and when the next one may start. */
-    private static long returnTick = NEVER, readyTick = NEVER;
+    /** When the next throw may start. */
+    private static long readyTick = NEVER;
+    /** Asking this early lets the server throw without a gap. */
+    private static final int EARLY_TICKS = 3;
     /** A throw was requested and has not arrived from the server yet. */
     private static long awaitingThrowUntil = NEVER;
     /** Dev capture tools only: treat the attack button as held. */
@@ -45,7 +42,6 @@ public final class BallAndChainInputHandler {
     public static void cancelForShield(EntityPlayer player) {
         clicked = false;
         awaitingThrowUntil = NEVER;
-        missed = true;
         BallAndChainAnimationHandler.cancelForShield(player);
         if (player.isHandActive() && player.getActiveItemStack().getItem() instanceof ItemBallAndChain)
             player.resetActiveHand();
@@ -93,38 +89,23 @@ public final class BallAndChainInputHandler {
         if (event.phase != TickEvent.Phase.END) return;
         boolean down = usable && isAttackPhysicallyDown()
             && !com.nanonaitor.arsenal.combat.AbilityUseRules.cooling(player, player.getHeldItemMainhand());
-        boolean press = usable && (clicked || down && !attackWasDown);
-        clicked = false;
-        attackWasDown = down;
         if (player == null) {
-            returnTick = readyTick = awaitingThrowUntil = NEVER;
+            readyTick = awaitingThrowUntil = NEVER;
             return;
         }
         long now = player.world.getTotalWorldTime();
-        if (readyTick - now > 1000L) returnTick = readyTick = awaitingThrowUntil = NEVER; // another world's clock
-        if (now < awaitingThrowUntil) return;
-        if (press && BallChargeRules.inTime(now, returnTick, readyTick)) {
-            requestThrow(now, !missed);
-        } else if (press && now < readyTick) {
-            missed = true;
-        } else if ((press || down) && now >= readyTick) {
-            requestThrow(now, false);
-        }
-    }
-
-    private static void requestThrow(long now, boolean timed) {
-        // A missed return still has to come all the way back first.
-        if (!timed && now < readyTick) return;
-        ModNetwork.CHANNEL.sendToServer(new BallAndChainThrowMessage(timed));
+        if (readyTick - now > 1000L) readyTick = awaitingThrowUntil = NEVER; // another world's clock
+        if (!usable) clicked = false;
+        if (now < awaitingThrowUntil || !clicked && !down || now < readyTick - EARLY_TICKS) return;
+        clicked = false;
+        ModNetwork.CHANNEL.sendToServer(new BallAndChainThrowMessage());
         awaitingThrowUntil = Math.max(now, readyTick) + 12L;
     }
 
     /** The server started this player's throw. */
-    static void throwStarted(long now, int durationTicks, int readyTicks) {
-        returnTick = now + durationTicks;
+    static void throwStarted(long now, int readyTicks) {
         readyTick = now + readyTicks;
         awaitingThrowUntil = NEVER;
-        missed = false;
     }
 
     /** The next throw is on its way: keep the ball in view at the hand until it starts. */

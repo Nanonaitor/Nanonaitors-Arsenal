@@ -16,7 +16,6 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.item.EnumAction;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.SoundEvent;
 import net.minecraft.util.math.AxisAlignedBB;
@@ -98,7 +97,6 @@ public final class FlailCombat {
             : SoundEvents.ENTITY_PLAYER_ATTACK_NODAMAGE;
         player.world.playSound(null, player.posX, player.posY, player.posZ,
             sound, player.getSoundCategory(), hitAnything ? 1.0F : 0.65F, 0.82F);
-        spawnHitboxCircle(player, radius);
         ModNetwork.CHANNEL.sendToAllAround(
             new FlailAnimationMessage(player.getEntityId()),
             new NetworkRegistry.TargetPoint(player.dimension, player.posX,
@@ -127,19 +125,6 @@ public final class FlailCombat {
 
     public static boolean isDefender(ItemStack stack) {
         return AbilityUseRules.defender(stack);
-    }
-
-    /** Mirrors the modern build's visible four-block flail hitbox ring. */
-    private static void spawnHitboxCircle(EntityPlayerMP player, double radius) {
-        double base = Math.toRadians(player.rotationYaw);
-        for (int index = 0; index < 32; index++) {
-            double angle = base + Math.PI * 2.0D * index / 32.0D;
-            player.getServerWorld().spawnParticle(EnumParticleTypes.SWEEP_ATTACK,
-                player.posX + Math.cos(angle) * radius,
-                player.posY + 1.0D,
-                player.posZ + Math.sin(angle) * radius,
-                1, 0.0D, 0.0D, 0.0D, 0.0D);
-        }
     }
 
     private static boolean isHitboxWithinRange(EntityPlayer player,

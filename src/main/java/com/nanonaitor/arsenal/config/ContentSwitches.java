@@ -50,4 +50,33 @@ public final class ContentSwitches {
         return enchantmentEnabled(enchantment)
             ? EnchantmentHelper.getEnchantmentLevel(enchantment, stack) : 0;
     }
+
+    /** Configured multipliers for a weapon family (its registry prefix, e.g. "morning_star"). */
+    public static double damageMultiplier(String family) {
+        switch (family) {
+            case "morning_star": return ArsenalConfig.morningStar.damageMultiplier;
+            case "blade_staff": return ArsenalConfig.bladeStaff.damageMultiplier;
+            case "scimitar": return ArsenalConfig.scimitars.damageMultiplier;
+            case "claws": return ArsenalConfig.claws.damageMultiplier;
+            case "linked_claw": return ArsenalConfig.claws.damageMultiplier;
+            case "flail": return ArsenalConfig.flail.damageMultiplier;
+            case "battering_ram": return ArsenalConfig.batteringRam.damageMultiplier;
+            case "ball_and_chain": return ArsenalConfig.ballAndChain.damageMultiplier;
+            default: return 1.0D;
+        }
+    }
+
+    public static double attackSpeedMultiplier(String family) {
+        switch (family) {
+            case "morning_star": return ArsenalConfig.morningStar.attackSpeedMultiplier;
+            case "blade_staff": return ArsenalConfig.bladeStaff.attackSpeedMultiplier;
+            case "scimitar": return ArsenalConfig.scimitars.attackSpeedMultiplier;
+            case "claws": return ArsenalConfig.claws.attackSpeedMultiplier;
+            case "linked_claw": return ArsenalConfig.claws.attackSpeedMultiplier;
+            case "flail": return ArsenalConfig.flail.attackSpeedMultiplier;
+            case "battering_ram": return ArsenalConfig.batteringRam.attackSpeedMultiplier;
+            case "ball_and_chain": return ArsenalConfig.ballAndChain.attackSpeedMultiplier;
+            default: return 1.0D;
+        }
+    }
 }

@@ -55,7 +55,7 @@ public final class ChainWeaponStats {
 
     public static int ballReleaseAnimationTicks(EntityPlayer player, ItemStack stack) {
         double baseSpeed = stack.getItem() instanceof ItemArsenalWeapon
-            ? ((ItemArsenalWeapon) stack.getItem()).getDisplayedAttackSpeed()
+            ? ((ItemArsenalWeapon) stack.getItem()).getUnscaledAttackSpeed()
             : attackSpeed(player, stack);
         double speedRatio = baseSpeed / attackSpeed(player, stack);
         return Math.max(3, (int) Math.round(

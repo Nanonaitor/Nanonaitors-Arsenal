@@ -203,6 +203,7 @@ public final class FlailAnimationHandler {
             forwardX, forwardZ, radius,
             angle - trailGapAngle * 1.75D, 0.12D,
             WeaponPartRenderer.BALL_TRAIL_FAR);
+        FlailTrail.render(px, baseY, pz, yaw, angle, radius, orbitY - baseY);
         // First person: draw only the spinning head. The chain runs from beside the
         // camera and could sweep across the view for a moment.
         Minecraft mc = Minecraft.getMinecraft();

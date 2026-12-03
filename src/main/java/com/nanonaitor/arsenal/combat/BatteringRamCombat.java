@@ -205,6 +205,7 @@ public final class BatteringRamCombat {
     private static int breakRamBlocks(EntityPlayerMP player, ItemStack stack,
                                        double forwardX, double forwardZ,
                                        float lockedYaw) {
+        if (!com.nanonaitor.arsenal.config.ArsenalConfig.batteringRam.breakBlocks) return 0;
         int broken = 0;
         double rightX = forwardZ;
         double rightZ = -forwardX;

@@ -61,12 +61,10 @@ public final class BallAndChainCombat {
     // cancelAbility can run on the client thread (item use), so keep sides apart.
     private static final SidedPlayerMap<SpinState> SPINS = new SidedPlayerMap<>();
     private static final SidedPlayerMap<ThrowState> THROWS = new SidedPlayerMap<>();
-    /** Each player's latest throw, kept after it returns: the next one builds on it. */
+    /** Each player's latest throw, kept after it returns: it says when the next may start. */
     private static final SidedPlayerMap<ThrowState> LAST_THROWS = new SidedPlayerMap<>();
     /** How long a spin's charge outlasts letting go of use, so a throw can follow. */
     private static final int CHARGE_GRACE_TICKS = 10;
-    /** Extra ticks allowed for a timed click to reach the server. */
-    private static final int LATENCY_TICKS = 15;
 
     /** How close (in blocks, plus half the projectile's width) the ball must pass to smash a projectile. */
     private static final double PROJECTILE_SMASH_RADIUS = 0.9D;
@@ -93,7 +91,7 @@ public final class BallAndChainCombat {
     public static void cancelAbility(EntityPlayer player){
         THROWS.remove(player);
         ThrowState last = LAST_THROWS.get(player);
-        if (last != null) last.endRally();
+        if (last != null) last.queued = false;
         SpinState spin = SPINS.get(player);
         if (spin != null) spin.charge = 0;
         com.nanonaitor.arsenal.data.TransientData.of(player).setBoolean("ArsenalBallAndChainActive",false);
@@ -109,31 +107,16 @@ public final class BallAndChainCombat {
         }
     }
 
-    /** Attack: throw the ball, or, timed to its return, knock it straight back out farther. */
-    public static void requestThrow(EntityPlayerMP player, boolean timed) {
+    /** Attack: throw the ball, or have it thrown again the moment it can be. */
+    public static void requestThrow(EntityPlayerMP player) {
         if (shieldStopsBall(player)) { cancelAbility(player); return; }
         ItemStack weapon = player.getHeldItemMainhand();
         if (AbilityUseRules.cooling(player, weapon)) { cancelAbility(player); return; }
         if (usingRealShield(player) || !isValidWielder(player, weapon)) return;
         long now = player.world.getTotalWorldTime();
         ThrowState last = LAST_THROWS.get(player);
-        if (last == null || now < last.startTick) {
-            launch(player, weapon, 1);
-        } else if (now < last.readyTick) {
-            // The ball is nearly back: the throw starts the moment it is.
-            if (now >= last.startTick + last.durationTicks - BallChargeRules.EARLY_TICKS - 2) {
-                last.queued = true;
-                last.queuedTimed = timed;
-            }
-        } else {
-            launch(player, weapon, reachAfter(weapon, last,
-                timed && now <= last.readyTick + BallChargeRules.LATE_TICKS + LATENCY_TICKS));
-        }
-    }
-
-    /** Timed hits add reach only; bonus damage takes a spin's charges. */
-    private static int reachAfter(ItemStack weapon, ThrowState last, boolean timed) {
-        return !timed || last.rallyEnded || last.weapon != weapon ? 1 : Math.min(3, last.reachSteps + 1);
+        if (last != null && now >= last.startTick && now < last.readyTick) last.queued = true;
+        else launch(player, weapon);
     }
 
     /** Takes the charges built by spinning this weapon; 1 (no bonus) without a fresh spin. */
@@ -163,7 +146,7 @@ public final class BallAndChainCombat {
         if (last != null && last.queued && now >= last.readyTick) {
             last.queued = false;
             if (isValidWielder(player, weapon) && !shieldStopsBall(player)) {
-                launch(player, weapon, reachAfter(weapon, last, last.queuedTimed));
+                launch(player, weapon);
                 return;
             }
         }
@@ -318,15 +301,14 @@ public final class BallAndChainCombat {
         playAttackSound(player, hit, 0.82F + charge * 0.07F);
     }
 
-    /** Reach grows with timed hits or spin charges; damage and impact only with spin charges. */
-    private static void launch(EntityPlayerMP player, ItemStack weapon, int timedReach) {
+    /** Reach, damage and impact grow with the charges built by spinning. */
+    private static void launch(EntityPlayerMP player, ItemStack weapon) {
         ItemBallAndChain item = (ItemBallAndChain) weapon.getItem();
         int charge = spendSpinCharge(player, weapon);
         Vec3d start = new Vec3d(player.posX, player.posY + player.getEyeHeight() * 0.75D,
             player.posZ);
         Vec3d direction = player.getLookVec().normalize();
-        int reachSteps = Math.max(timedReach, charge);
-        double throwReach = ChainWeaponStats.ballThrowReach(player, weapon, reachSteps);
+        double throwReach = ChainWeaponStats.ballThrowReach(player, weapon, charge);
         double longChain = Math.min(throwReach - 0.01D,
             ChainWeaponStats.longChainBonus(player, weapon));
         Vec3d horizontal = new Vec3d(direction.x, 0.0D, direction.z);
@@ -347,21 +329,12 @@ public final class BallAndChainCombat {
         ThrowState state = new ThrowState(player.world.getTotalWorldTime(),
             durationTicks, weapon, item.getTier(), charge, start, end,
             direction, baseDamage);
-        state.reachSteps = reachSteps;
         // A wall brings the ball back sooner, but the next throw still takes its turn.
         state.readyTick = state.startTick + Math.max(durationTicks, fullTicks);
         THROWS.put(player, state);
         LAST_THROWS.put(player, state);
         sendReleaseAnimation(player, charge, (float) start.distanceTo(end),
             durationTicks, (int) (state.readyTick - state.startTick));
-        if (timedReach > 1) {
-            // A timed hit: the ball clacks off the chain, higher with every step.
-            player.world.playSound(null, player.posX, player.posY, player.posZ, ModSounds.BALL_CHAIN_CRASH,
-                player.getSoundCategory(), 0.6F, 1.0F + timedReach * 0.15F);
-            Vec3d spark = start.add(direction.scale(0.8D));
-            player.getServerWorld().spawnParticle(net.minecraft.util.EnumParticleTypes.CRIT,
-                spark.x, spark.y, spark.z, 4 + timedReach * 3, 0.1D, 0.1D, 0.1D, 0.3D);
-        }
         playAttackSound(player, false, 0.72F + state.charge * 0.10F);
         if (end.distanceTo(intendedEnd) > 0.05D) {
             // Played when the ball arrives (see updateThrow), so sound and sight match.
@@ -678,9 +651,8 @@ public final class BallAndChainCombat {
         private Vec3d lastBallPosition;
         /** When the next throw may start. */
         private long readyTick;
-        /** How far this throw went (1 to 3); a timed hit goes one farther. */
-        private int reachSteps;
-        private boolean queued, queuedTimed, rallyEnded;
+        /** Attacked again before the ball was back: the next throw starts the moment it can. */
+        private boolean queued;
         /** Where the ball meets a block (null when the path is clear); played once on arrival. */
         private Vec3d crashAt;
         private boolean crashed;
@@ -702,11 +674,6 @@ public final class BallAndChainCombat {
             this.direction = direction;
             this.baseDamage = baseDamage;
             this.lastBallPosition = start;
-        }
-
-        private void endRally() {
-            rallyEnded = true;
-            queued = false;
         }
     }
 }

@@ -6,12 +6,8 @@ import com.nanonaitor.arsenal.item.WeaponTier;
 import com.nanonaitor.arsenal.registry.ModContent;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.UUID;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.SharedMonsterAttributes;
-import net.minecraft.entity.ai.attributes.AttributeModifier;
-import net.minecraft.entity.ai.attributes.IAttributeInstance;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.item.ItemStack;
@@ -35,11 +31,6 @@ public final class DoubleBladedScimitarCombat {
     public static final int REFLECTION_TICKS = 20;
     public static final int NORMAL_COOLDOWN_TICKS = 60;
     public static final int SUCCESS_COOLDOWN_TICKS = 10;
-    private static final UUID OCCUPIED_OFFHAND_SPEED = UUID.fromString(
-        "a14d7f20-5d8d-4eef-9b81-c24ce5d48c77");
-    private static final AttributeModifier HALF_SPEED = new AttributeModifier(
-        OCCUPIED_OFFHAND_SPEED, "Double blade occupied offhand penalty", -0.5D, 2)
-        .setSaved(false);
     // Reflection runs on both the client and the server thread; keep their state apart.
     private static final SidedPlayerMap<Long> REFLECTION_END = new SidedPlayerMap<>();
     private static final SidedPlayerMap<Object> OWN_COOLDOWN = new SidedPlayerMap<>();
@@ -128,7 +119,6 @@ public final class DoubleBladedScimitarCombat {
         if (!player.world.isRemote) updateReflectedEffects(player);
         ItemStack main = player.getHeldItemMainhand();
         boolean doubleBlade = main.getItem() instanceof ItemDoubleBladedScimitar;
-        updateOffhandPenalty(player, doubleBlade && !player.getHeldItemOffhand().isEmpty());
         Long end = REFLECTION_END.get(player);
         if (end == null) return;
         boolean expired = externalCooldown(player)||player.world.getTotalWorldTime() >= end || player.isDead
@@ -141,13 +131,6 @@ public final class DoubleBladedScimitarCombat {
                 REFLECTION_EFFECT_BASELINE.put(player, harmfulEffects(player));
             }
         }
-    }
-
-    private static void updateOffhandPenalty(EntityPlayer player, boolean apply) {
-        IAttributeInstance speed = player.getEntityAttribute(SharedMonsterAttributes.ATTACK_SPEED);
-        AttributeModifier present = speed.getModifier(OCCUPIED_OFFHAND_SPEED);
-        if (apply && present == null) speed.applyModifier(HALF_SPEED);
-        else if (!apply && present != null) speed.removeModifier(present);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)

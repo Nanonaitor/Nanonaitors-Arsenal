@@ -25,9 +25,6 @@ public final class ConfigurationRegressionTest {
         check(BallChargeRules.nextCharge(3,3,true)==3);
         check(BallChargeRules.nextCharge(1,2,true)==2);
         check(BallChargeRules.nextCharge(1,2,false)==2);
-        // Paddle ball: back at tick 16, so clicks on ticks 13 to 19 count as timed.
-        check(!BallChargeRules.inTime(12,16,16) && BallChargeRules.inTime(13,16,16));
-        check(BallChargeRules.inTime(19,16,16) && !BallChargeRules.inTime(20,16,16));
         String[][] families={{"morningStar","morning_star"},{"scimitars","scimitar"},
             {"bladeStaff","blade_staff"},{"claws","claws"},{"flail","flail"},
             {"batteringRam","battering_ram"},{"ballAndChain","ball_and_chain"},

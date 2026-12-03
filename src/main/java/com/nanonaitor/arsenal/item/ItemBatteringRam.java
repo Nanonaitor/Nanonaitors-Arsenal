@@ -48,7 +48,8 @@ public final class ItemBatteringRam extends ItemArsenalWeapon {
                                ITooltipFlag flag) {
         if (!ArsenalTooltip.begin(tooltip, TextFormatting.GOLD,
                 "Hold right-click to charge forward.")) return;
-        tooltip.add(TextFormatting.GRAY + getBreakDescription());
+        if (com.nanonaitor.arsenal.config.ArsenalConfig.batteringRam.breakBlocks)
+            tooltip.add(TextFormatting.GRAY + getBreakDescription());
         tooltip.add(TextFormatting.RED + "Two-Handed");
     }
 

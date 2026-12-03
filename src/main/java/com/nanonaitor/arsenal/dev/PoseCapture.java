@@ -835,7 +835,7 @@ public final class PoseCapture {
         Minecraft mc = Minecraft.getMinecraft();
         int use = mc.gameSettings.keyBindUseItem.getKeyCode();
         Class<?> input = com.nanonaitor.arsenal.client.BallAndChainInputHandler.class;
-        long now = mc.world.getTotalWorldTime(), back = (Long) peek(input, null, "returnTick");
+        long now = mc.world.getTotalWorldTime(), back = (Long) peek(input, null, "readyTick");
         boolean walking = name.endsWith("walk");
         if (t == 1) onServer(p -> { clearArea(p.world); attacked = walking || name.contains("view") ? null : zombieAt(p.world, 0.5D, -1.7D); HITS.clear(); p.setHealth(20.0F); });
         boolean uses = name.contains("spin") || name.equals("offhand") || name.startsWith("defender");
@@ -863,8 +863,8 @@ public final class PoseCapture {
             Object last = ((com.nanonaitor.arsenal.combat.SidedPlayerMap<?>) peek(combat, null, "LAST_THROWS")).get(p);
             if (last != null && (Long) peek(last.getClass(), last, "startTick") != lastThrow) {
                 lastThrow = (Long) peek(last.getClass(), last, "startTick");
-                NanonaitorsArsenal.LOGGER.info("r22 {}: throw at {} charge {} reach {} damage {} for {} ticks, guarding {}", name, t,
-                    peek(last.getClass(), last, "charge"), peek(last.getClass(), last, "reachSteps"), peek(last.getClass(), last, "baseDamage"), peek(last.getClass(), last, "durationTicks"),
+                NanonaitorsArsenal.LOGGER.info("r22 {}: throw at {} charge {} damage {} for {} ticks, guarding {}", name, t,
+                    peek(last.getClass(), last, "charge"), peek(last.getClass(), last, "baseDamage"), peek(last.getClass(), last, "durationTicks"),
                     com.nanonaitor.arsenal.combat.AbilityUseRules.activeShield(p));
             }
             if (name.startsWith("defender") && t >= 34 && t <= 60 && t % 2 == 0) NanonaitorsArsenal.LOGGER.info("r22 {} {}: active {} count {} cooling {}", name, t,
@@ -885,7 +885,122 @@ public final class PoseCapture {
         });
     }
 
+    /** Round 23: the Flail's trail without and with the reach ring, recorded one frame a tick. */
+    private static void buildRound23() {
+        for (int mode = 0; mode < 3; mode++) {
+            for (boolean first : new boolean[] {false, true}) {
+                int m = mode;
+                String name = "flail" + mode + (first ? "first" : "third");
+                Shot shot = add("probe", name, NanonaitorsArsenal.MOD_ID + ":flail_iron", null, in -> {});
+                shot.wait = 110;
+                shot.firstPerson = first;
+                shot.pitch = first ? 18.0F : -28.0F;
+                shot.live = p -> stepped(name, t -> {
+                    if (t == 1) onServer(s -> clearArea(s.world));
+                    if (t > 20) com.nanonaitor.arsenal.client.FlailAnimationHandler.debugOrbit(Minecraft.getMinecraft().player, (t - 20) / 25.0D * Math.PI * 2.0D);
+                    com.nanonaitor.arsenal.config.ArsenalConfig.flail.reachRing = m == 1;
+                    if (t > 20 && t % 25 == 21) onServer(com.nanonaitor.arsenal.combat.FlailCombat::tryServerSwing);
+                    if (t >= 46 && t < 96) recording = String.format("%s_%03d", name, t - 46);
+                });
+            }
+        }
+    }
+
+    /** Round 24: balance settings, Morning Star full charge and the ram's block breaking. */
+    private static void buildRound24() {
+        for (String family : new String[] {"morning_star", "scimitar", "blade_staff", "claws", "flail", "battering_ram", "ball_and_chain"}) {
+            add("probe", "stats " + family, NanonaitorsArsenal.MOD_ID + ":" + family + "_iron", "minecraft:stick", in -> {})
+                .live = p -> stepped("stats " + family, t -> {
+                    if (t != 6) return;
+                    net.minecraft.item.ItemStack held = p.getHeldItemMainhand();
+                    for (double k : new double[] {1.0D, 2.0D}) {
+                        for (Object section : new Object[] {com.nanonaitor.arsenal.config.ArsenalConfig.morningStar, com.nanonaitor.arsenal.config.ArsenalConfig.scimitars,
+                            com.nanonaitor.arsenal.config.ArsenalConfig.bladeStaff, com.nanonaitor.arsenal.config.ArsenalConfig.claws, com.nanonaitor.arsenal.config.ArsenalConfig.flail,
+                            com.nanonaitor.arsenal.config.ArsenalConfig.batteringRam, com.nanonaitor.arsenal.config.ArsenalConfig.ballAndChain}) {
+                            try {
+                                section.getClass().getField("damageMultiplier").setDouble(section, k);
+                                section.getClass().getField("attackSpeedMultiplier").setDouble(section, k);
+                            } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+                        }
+                        double damage = 1.0D, speed = 4.0D;
+                        for (Map.Entry<String, net.minecraft.entity.ai.attributes.AttributeModifier> m :
+                            held.getAttributeModifiers(net.minecraft.inventory.EntityEquipmentSlot.MAINHAND).entries()) {
+                            if (m.getKey().contains("attackDamage")) damage += m.getValue().getAmount(); else speed += m.getValue().getAmount();
+                        }
+                        NanonaitorsArsenal.LOGGER.info("r24 {} x{}: damage {} speed {}; player attribute speed {}", family, k, damage, speed,
+                            p.getEntityAttribute(net.minecraft.entity.SharedMonsterAttributes.ATTACK_SPEED).getAttributeValue());
+                    }
+                    com.nanonaitor.arsenal.config.ArsenalConfig.morningStar.damageMultiplier = 1.0D;
+                    com.nanonaitor.arsenal.config.ArsenalConfig.morningStar.attackSpeedMultiplier = 1.0D;
+                    com.nanonaitor.arsenal.config.ArsenalConfig.batteringRam.damageMultiplier = 1.0D;
+                });
+        }
+        for (int ticks : new int[] {2, 12, 32, 45}) {
+            Shot shot = add("probe", "smash " + ticks, NanonaitorsArsenal.MOD_ID + ":morning_star_iron", null, in -> {});
+            shot.wait = 100;
+            shot.live = p -> stepped("smash " + ticks, t -> {
+                if (t == 1) onServer(s -> { clearArea(s.world); attacked = zombieAt(s.world, 0.5D, -1.7D); HITS.clear(); });
+                if (t >= 40 && t < 40 + ticks) onServer(s -> morningControl(s, true, 10.0F));
+                if (t == 40 + ticks) onServer(s -> morningControl(s, false, 10.0F));
+                if (t == 95) onServer(s -> NanonaitorsArsenal.LOGGER.info("r24 morning star held {} ticks: {}", ticks, HITS));
+            });
+        }
+        Shot spam = add("probe", "smash spam", NanonaitorsArsenal.MOD_ID + ":morning_star_iron", null, in -> {});
+        spam.wait = 170;
+        spam.live = p -> stepped("smash spam", t -> {
+            if (t == 1) onServer(s -> { clearArea(s.world); attacked = zombieAt(s.world, 0.5D, -1.7D); HITS.clear();
+                attacked.getEntityAttribute(net.minecraft.entity.SharedMonsterAttributes.MAX_HEALTH).setBaseValue(500.0D); attacked.setHealth(500.0F); attacked.getEntityAttribute(net.minecraft.entity.SharedMonsterAttributes.KNOCKBACK_RESISTANCE).setBaseValue(1.0D); });
+            if (t >= 40 && t < 140) onServer(s -> morningControl(s, (t - 40) % 12 != 11, 10.0F));
+            if (t == 165) onServer(s -> NanonaitorsArsenal.LOGGER.info("r24 rapid half-second smashes for 100 ticks: {}", HITS));
+        });
+        for (boolean breaks : new boolean[] {false, true}) {
+            Shot shot = add("probe", "ram " + breaks, NanonaitorsArsenal.MOD_ID + ":battering_ram_iron", null, in -> {});
+            shot.wait = 100;
+            shot.live = p -> stepped("ram " + breaks, t -> {
+                int use = Minecraft.getMinecraft().gameSettings.keyBindUseItem.getKeyCode();
+                net.minecraft.util.math.BlockPos wall = new net.minecraft.util.math.BlockPos(0, 4, -4);
+                if (t == 1) {
+                    com.nanonaitor.arsenal.config.ArsenalConfig.batteringRam.breakBlocks = breaks;
+                    onServer(s -> { clearArea(s.world); attacked = null;
+                        for (int x = -3; x <= 3; x++) for (int y = 0; y < 3; y++)
+                            s.world.setBlockState(wall.add(x, y, 0), net.minecraft.init.Blocks.PLANKS.getDefaultState()); });
+                }
+                if (t == 30 && !postMouse(1, true)) {
+                    net.minecraft.client.settings.KeyBinding.setKeyBindState(use, true);
+                    net.minecraft.client.settings.KeyBinding.onTick(use);
+                }
+                if (t == 60) { postMouse(1, false); net.minecraft.client.settings.KeyBinding.setKeyBindState(use, false); }
+                if (t == 90) onServer(s -> {
+                    NanonaitorsArsenal.LOGGER.info("r24 ram breakBlocks {}: wall still there {}, player at z {}", breaks,
+                        s.world.getBlockState(wall).getBlock() == net.minecraft.init.Blocks.PLANKS, s.posZ);
+                    for (int x = -3; x <= 3; x++) for (int y = 0; y < 3; y++) s.world.setBlockToAir(wall.add(x, y, 0));
+                });
+            });
+        }
+    }
+
+    private static String recording;
+
+    @SubscribeEvent
+    public static void recordFrame(TickEvent.RenderTickEvent event) throws java.io.IOException {
+        if (event.phase != TickEvent.Phase.END || recording == null) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        File out = new File(mc.mcDataDir, "frames");
+        out.mkdirs();
+        javax.imageio.ImageIO.write(ScreenShotHelper.createScreenshot(mc.displayWidth, mc.displayHeight, mc.getFramebuffer()),
+            "png", new File(out, recording + ".png"));
+        recording = null;
+    }
+
     private static void buildShots() {
+        if (focus("r24")) {
+            buildRound24();
+            return;
+        }
+        if (focus("r23")) {
+            buildRound23();
+            return;
+        }
         if (focus("r22")) {
             buildRound22();
             return;
@@ -1143,6 +1258,11 @@ public final class PoseCapture {
     public static void orbitCamera(net.minecraftforge.client.event.EntityViewRenderEvent.CameraSetup event) {
         if (active == null || !active || shotIndex < 0 || shotIndex >= SHOTS.size()
             || SHOTS.get(shotIndex).firstPerson) return;
+        if (SHOTS.get(shotIndex).label.startsWith("flail")) {
+            // Step back far enough to see the whole circle.
+            net.minecraft.client.renderer.GlStateManager.translate(0.0F, 0.0F, SHOTS.get(shotIndex).firstPerson ? 0.0F : 5.0F);
+            return;
+        }
         event.setYaw(event.getYaw() - VIEWS[Math.min(view, VIEWS.length - 1)]);
     }
 

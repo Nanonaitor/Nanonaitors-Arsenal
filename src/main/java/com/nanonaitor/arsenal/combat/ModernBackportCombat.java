@@ -178,13 +178,15 @@ public final class ModernBackportCombat {
         int quarters = elapsed < TAP_TICKS ? 0
             : Math.max(1, Math.min(4, (int)Math.floor(elapsed * 4.0D / chargeTicks(stack))));
         boolean full = quarters >= 4;
-        float multiplier = 1.0F + quarters * 0.10F;
+        float multiplier = full ? 2.0F : 1.0F + quarters * 0.10F;
         double reach = player.getEntityAttribute(EntityPlayer.REACH_DISTANCE).getAttributeValue();
         int luna=com.nanonaitor.arsenal.config.ContentSwitches
             .enabledEnchantmentLevel(ModContent.LUNA,stack);
         float base = (float)player.getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).getAttributeValue();
         List<EntityLivingBase> targets = new ArrayList<>();
-        float scale = multiplier;
+        // Like a normal attack, a smash released before the attack cooldown is over is weaker.
+        float ready = player.getCooledAttackStrength(0.5F);
+        float scale = multiplier * (0.2F + ready * ready * 0.8F);
         if (quarters == 0) {
             // A tap is a normal hit on what the player aims at, scaled by the
             // attack cooldown like a vanilla swing (so quick clicks still land).

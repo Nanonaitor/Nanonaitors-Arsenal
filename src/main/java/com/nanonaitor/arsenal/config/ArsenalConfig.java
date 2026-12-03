@@ -155,13 +155,19 @@ public final class ArsenalConfig {
         @Config.Comment("Craftable and found as loot. False removes recipes and loot and hides it from Creative; existing items keep working. Restart required.")
         @Config.RequiresMcRestart
         public boolean enabled = true;
+        @Config.Comment("Damage multiplier. 1 = normal, 2 = double. Re-equip the weapon after changing it.")
+        @Config.RangeDouble(min = 0.1D, max = 10.0D)
+        public double damageMultiplier = 1.0D;
+        @Config.Comment("Attack speed multiplier. 1 = normal, 2 = twice as fast. Re-equip the weapon after changing it; use the same value on client and server.")
+        @Config.RangeDouble(min = 0.1D, max = 5.0D)
+        public double attackSpeedMultiplier = 1.0D;
         @Config.Comment({"Charged smash shape. true (default): the smash lands where you look, up or down, on the enemy,",
             "floor or wall you aim at (a weaker blast in open air). false: the classic smash, a flat sweep in front of you",
             "that widens with charge. Taps are normal hits either way, and neither hits through walls."})
         public boolean aimedSmash = true;
         @Config.Comment("Client-side: an aimed smash leaves the weapon's star shape stamped in the ground or wall for 5 seconds. Only a visual; no blocks change.")
         public boolean starImprint = true;
-        @Config.Comment("Seconds required for a Morning Star to reach full charge. Each quarter adds 10% damage and widens the blast.")
+        @Config.Comment("Seconds required for a Morning Star to reach full charge. Each quarter widens the blast and adds 10% damage; a full charge doubles it.")
         @Config.RangeDouble(min = 0.25D, max = 60.0D)
         public double fullChargeSeconds = 2.0D;
         @Config.Comment({"Applied by charged smashes: armour fracture that stacks with each hit.", EFFECT_FORMAT})
@@ -178,6 +184,12 @@ public final class ArsenalConfig {
         @Config.Comment("Craftable and found as loot. False removes recipes and loot and hides it from Creative; existing items keep working. Restart required.")
         @Config.RequiresMcRestart
         public boolean enabled = true;
+        @Config.Comment("Damage multiplier. 1 = normal, 2 = double. Re-equip the weapon after changing it.")
+        @Config.RangeDouble(min = 0.1D, max = 10.0D)
+        public double damageMultiplier = 1.0D;
+        @Config.Comment("Attack speed multiplier. 1 = normal, 2 = twice as fast. Re-equip the weapon after changing it; use the same value on client and server.")
+        @Config.RangeDouble(min = 0.1D, max = 5.0D)
+        public double attackSpeedMultiplier = 1.0D;
         @Config.Comment("Damage multiplier for the next scimitar hit or shield bash after a block (the bash's combined dual-wield damage is multiplied).")
         @Config.RangeDouble(min = 1.0D, max = 5.0D)
         public double counterMultiplier = 1.3D;
@@ -192,6 +204,12 @@ public final class ArsenalConfig {
         @Config.Comment("Craftable and found as loot. False removes recipes and loot and hides it from Creative; existing items keep working. Restart required.")
         @Config.RequiresMcRestart
         public boolean enabled = true;
+        @Config.Comment("Damage multiplier. 1 = normal, 2 = double. Re-equip the weapon after changing it.")
+        @Config.RangeDouble(min = 0.1D, max = 10.0D)
+        public double damageMultiplier = 1.0D;
+        @Config.Comment("Attack speed multiplier. 1 = normal, 2 = twice as fast. Re-equip the weapon after changing it; use the same value on client and server.")
+        @Config.RangeDouble(min = 0.1D, max = 5.0D)
+        public double attackSpeedMultiplier = 1.0D;
         @Config.Comment({"Applied to an attacker whose hit is reflected.", EFFECT_FORMAT})
         public String[] reflectEffects = {"nanonaitors_arsenal:stunned@1@1"};
         @Config.Comment({"Extra effects on every successful hit. Empty by default.", EFFECT_FORMAT})
@@ -202,6 +220,12 @@ public final class ArsenalConfig {
         @Config.Comment("Craftable and found as loot. False removes recipes and loot and hides it from Creative; existing items keep working. Restart required.")
         @Config.RequiresMcRestart
         public boolean enabled = true;
+        @Config.Comment("Damage multiplier. 1 = normal, 2 = double. Re-equip the weapon after changing it.")
+        @Config.RangeDouble(min = 0.1D, max = 10.0D)
+        public double damageMultiplier = 1.0D;
+        @Config.Comment("Attack speed multiplier. 1 = normal, 2 = twice as fast. Re-equip the weapon after changing it; use the same value on client and server.")
+        @Config.RangeDouble(min = 0.1D, max = 5.0D)
+        public double attackSpeedMultiplier = 1.0D;
         @Config.Comment({"Extra effects on every successful hit. Empty by default.", EFFECT_FORMAT})
         public String[] hitEffects = {};
         @Config.Comment({"Living and Sentient tiers (Scape and Run: Parasites): effect on hit.", EFFECT_FORMAT})
@@ -212,9 +236,17 @@ public final class ArsenalConfig {
         @Config.Comment("Craftable and found as loot. False removes recipes and loot and hides it from Creative; existing items keep working. Restart required.")
         @Config.RequiresMcRestart
         public boolean enabled = true;
+        @Config.Comment("Damage multiplier. 1 = normal, 2 = double. Re-equip the weapon after changing it.")
+        @Config.RangeDouble(min = 0.1D, max = 10.0D)
+        public double damageMultiplier = 1.0D;
+        @Config.Comment("Attack speed multiplier. 1 = normal, 2 = twice as fast. Re-equip the weapon after changing it; use the same value on client and server.")
+        @Config.RangeDouble(min = 0.1D, max = 5.0D)
+        public double attackSpeedMultiplier = 1.0D;
         @Config.Comment("Base radius in blocks the whirling flail hits (Long Chain adds 1 per level).")
         @Config.RangeDouble(min = 1D, max = 64D)
         public double radius = 4.0D;
+        @Config.Comment("Client-side: a whirling Flail shows its reach as a faint ring on the ground. Only a visual.")
+        public boolean reachRing = false;
         @Config.Comment({"Extra effects on every successful hit. Empty by default.", EFFECT_FORMAT})
         public String[] hitEffects = {};
         @Config.Comment({"Living and Sentient tiers (Scape and Run: Parasites): effect on hit.", EFFECT_FORMAT})
@@ -225,6 +257,14 @@ public final class ArsenalConfig {
         @Config.Comment("Craftable and found as loot. False removes recipes and loot and hides it from Creative; existing items keep working. Restart required.")
         @Config.RequiresMcRestart
         public boolean enabled = true;
+        @Config.Comment("Damage multiplier. 1 = normal, 2 = double. Re-equip the weapon after changing it.")
+        @Config.RangeDouble(min = 0.1D, max = 10.0D)
+        public double damageMultiplier = 1.0D;
+        @Config.Comment("Attack speed multiplier. 1 = normal, 2 = twice as fast. Re-equip the weapon after changing it; use the same value on client and server.")
+        @Config.RangeDouble(min = 0.1D, max = 5.0D)
+        public double attackSpeedMultiplier = 1.0D;
+        @Config.Comment("Charging breaks blocks (never in places protected by claims). False: the ram only hits mobs and bounces off walls.")
+        public boolean breakBlocks = true;
         @Config.Comment({"Extra effects on every successful hit. Empty by default.", EFFECT_FORMAT})
         public String[] hitEffects = {};
     }
@@ -233,10 +273,16 @@ public final class ArsenalConfig {
         @Config.Comment("Craftable and found as loot. False removes recipes and loot and hides it from Creative; existing items keep working. Restart required.")
         @Config.RequiresMcRestart
         public boolean enabled = true;
+        @Config.Comment("Damage multiplier. 1 = normal, 2 = double. Re-equip the weapon after changing it.")
+        @Config.RangeDouble(min = 0.1D, max = 10.0D)
+        public double damageMultiplier = 1.0D;
+        @Config.Comment("Attack speed multiplier. 1 = normal, 2 = twice as fast. Re-equip the weapon after changing it; use the same value on client and server.")
+        @Config.RangeDouble(min = 0.1D, max = 5.0D)
+        public double attackSpeedMultiplier = 1.0D;
         @Config.Comment("Base reach in blocks of the spinning ball (Long Chain adds 1 per level).")
         @Config.RangeDouble(min = 1D, max = 64D)
         public double windupReach = 3.0D;
-        @Config.Comment("Throw reach in blocks for a plain throw, added again for each well-timed hit or spin charge (up to 3 times this).")
+        @Config.Comment("Throw reach in blocks for a plain throw, added again for each extra spin charge (up to 3 times this).")
         @Config.RangeDouble(min = 1D, max = 64D)
         public double throwReachPerCharge = 4.0D;
         @Config.Comment("Spinning the ball (holding use with both hands) blocks every attack, at the cost of durability. False: spinning only attacks.")

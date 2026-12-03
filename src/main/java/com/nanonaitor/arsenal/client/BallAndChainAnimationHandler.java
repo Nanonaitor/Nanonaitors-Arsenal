@@ -52,7 +52,7 @@ public final class BallAndChainAnimationHandler {
         }
         SPINS.remove(player);
         if (player == minecraft.player) {
-            BallAndChainInputHandler.throwStarted(minecraft.world.getTotalWorldTime(), durationTicks, readyTicks);
+            BallAndChainInputHandler.throwStarted(minecraft.world.getTotalWorldTime(), readyTicks);
         }
         com.nanonaitor.arsenal.data.TransientData.of(player).setBoolean("ArsenalBallAndChainActive", true);
         RELEASES.put(player, new ReleaseState(minecraft.world.getTotalWorldTime(),

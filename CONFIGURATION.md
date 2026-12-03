@@ -1,9 +1,10 @@
-# Arsenal 1.12.2 configuration (2.0.34)
+# Arsenal 1.12.2 configuration (2.0.37)
 
 File: `<Minecraft profile>/config/nanonaitors_arsenal.cfg`.
-In game: **Mods → Nanonaitor's Arsenal → Config**. Settings are grouped by
-weapon, with general sections and an Enchantments section. Hover over any
-section or option for its full explanation.
+In game: **Mods → Nanonaitor's Arsenal → Config**. The menu groups them into
+short pages (Weapons, Shields, Enchantments and so on), and each weapon's potion
+effects are on its own Hit Effects page. The file keeps the sections below. Hover
+over any page or option for its explanation.
 
 Restart Minecraft/server after edits. Use matching settings on server and clients.
 Weapon switches disable only crafting/upgrade recipes and loot. Existing weapons
@@ -24,13 +25,13 @@ launch, keeping your values, and then removed from the file.
 | sounds (client) | volume |
 | stunned | entityBlacklist |
 | materials | venomHit, icedDragonboneHit |
-| morningStar | enabled, aimedSmash, starImprint (client), fullChargeSeconds, fractureEffects, stunEffects, hitEffects, livingEffects |
-| scimitars | enabled, counterMultiplier, counterWindowSeconds, hitEffects |
-| bladeStaff | enabled, reflectEffects, hitEffects |
-| claws | enabled, hitEffects, livingEffects |
-| flail | enabled, radius, hitEffects, livingEffects |
-| batteringRam | enabled, hitEffects |
-| ballAndChain | enabled, windupReach, throwReachPerCharge, spinBlocks, playerFracture, hitEffects, livingEffects |
+| morningStar | enabled, damageMultiplier, attackSpeedMultiplier, aimedSmash, starImprint (client), fullChargeSeconds, fractureEffects, stunEffects, hitEffects, livingEffects |
+| scimitars | enabled, damageMultiplier, attackSpeedMultiplier, counterMultiplier, counterWindowSeconds, hitEffects |
+| bladeStaff | enabled, damageMultiplier, attackSpeedMultiplier, reflectEffects, hitEffects |
+| claws | enabled, damageMultiplier, attackSpeedMultiplier, hitEffects, livingEffects |
+| flail | enabled, damageMultiplier, attackSpeedMultiplier, radius, reachRing (client), hitEffects, livingEffects |
+| batteringRam | enabled, damageMultiplier, attackSpeedMultiplier, breakBlocks, hitEffects |
+| ballAndChain | enabled, damageMultiplier, attackSpeedMultiplier, windupReach, throwReachPerCharge, spinBlocks, playerFracture, hitEffects, livingEffects |
 | tartsyShield | enabled, dashEffects |
 | sunWarBulwark | enabled |
 | shields | allowShieldEnchantments |
@@ -39,6 +40,12 @@ launch, keeping your values, and then removed from the file.
 Each weapon's `enabled` defaults to `true`. Turning a weapon off disables its
 crafting and Dragon Forge upgrade recipes and its loot. Existing items, automatic
 Linked Claw pairing, and furnace recycling still work.
+
+## Balance
+
+Each weapon's `damageMultiplier` and `attackSpeedMultiplier` default to 1 (2 = double).
+Re-equip the weapon after changing them. `batteringRam.breakBlocks` (default `true`)
+turns the ram's block breaking off.
 
 ## Effect lists
 
@@ -97,6 +104,7 @@ These only change what a player sees and hears; each player can set their own.
 | animations.moBendsPoses | true | The same poses through Mo' Bends when it is installed |
 | animations.attackSpeedSwings | true | Swings timed to each weapon's attack speed |
 | animations.chainMaterialColors | false | Chains in each tier's material instead of iron (red tendon for Living/Sentient) |
+| flail.reachRing | false | A faint ring on the ground showing a whirling Flail's reach |
 | sounds.volume | 1.0 | Multiplier for Arsenal's own sounds (0 to 2, 0 = silent) |
 
 ## Reach
@@ -105,10 +113,10 @@ These only change what a player sees and hears; each player can set their own.
 | --- | ---: |
 | flail.radius | 4 |
 | ballAndChain.windupReach (the spinning ball) | 3 |
-| ballAndChain.throwReachPerCharge | 4, times 1 to 3 for well-timed hits or spin charges |
+| ballAndChain.throwReachPerCharge | 4, times 1 to 3 for spin charges |
 
 Attribute/quality reach bonuses and Long Chain still add to these values.
-Ball throws use that base × 1 to 3, then add bonuses. Only spin charges add damage.
+Ball throws use that base × 1 to 3, then add bonuses.
 
 ## Custom materials
 

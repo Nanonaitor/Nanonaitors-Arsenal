@@ -57,8 +57,7 @@ public final class ItemBallAndChain extends ItemArsenalWeapon {
     public void addInformation(ItemStack stack, World world, List<String> tooltip,
                                ITooltipFlag flag) {
         if (!ArsenalTooltip.begin(tooltip, TextFormatting.GOLD,
-                "Attack to throw; attack again as it returns.")) return;
-        tooltip.add(TextFormatting.GRAY + "Well-timed hits throw farther.");
+                "Hold attack to keep throwing.")) return;
         tooltip.add(TextFormatting.GRAY + (com.nanonaitor.arsenal.config.ArsenalConfig.ballAndChain.spinBlocks
             ? "Hold use to spin it: charges damage, blocks attacks."
             : "Hold use to spin it: charges damage."));

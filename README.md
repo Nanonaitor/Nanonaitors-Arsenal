@@ -96,15 +96,14 @@ less.
 
 ### Balls and Chains
 
-Attack throws the ball along your aim, hitting everything in its path on the way
-out and again on the way back. Attack again just as it returns to throw it farther:
-4, then 8, then 12 blocks. Too early is a miss, and holding attack keeps throwing
-at 4 blocks. Solid blocks stop the ball.
+Attack throws the ball 4 blocks along your aim, hitting everything in its path on the
+way out and again on the way back. Hold attack to throw it again as soon as it
+returns. Solid blocks stop the ball.
 
 With an empty offhand, hold use to spin the ball in front of you. Each turn hits for
-half damage and charges the next throw: 100%/150%/200% damage, with more reach and
-knockback. Silver and Gold reach full charge a turn sooner with their matching
-RLCraft armor set. Only these charges add damage, and one throw spends them. Spinning
+half damage and charges the next throw: 100%/150%/200% damage and 4/8/12 blocks, with
+more knockback. Silver and Gold reach full charge a turn sooner with their matching
+RLCraft armor set. One throw spends the charges. Spinning
 also blocks attacks (`ballAndChain.spinBlocks`).
 
 A full-charge throw pierces armor by tier and permanently reduces a mob's armor by at
