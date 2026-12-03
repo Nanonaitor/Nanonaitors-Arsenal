@@ -18,7 +18,9 @@ import net.minecraft.world.level.Level;
 public class ArsenalWeaponItem extends net.minecraft.world.item.SwordItem {
     private final WeaponTier tier;
     private final WeaponKind kind;
-    private final com.google.common.collect.Multimap<net.minecraft.world.entity.ai.attributes.Attribute,net.minecraft.world.entity.ai.attributes.AttributeModifier> combatAttributes;
+    private final float damage, speed;
+    private com.google.common.collect.Multimap<net.minecraft.world.entity.ai.attributes.Attribute,net.minecraft.world.entity.ai.attributes.AttributeModifier> combatAttributes;
+    private double builtDamage, builtSpeed;
 
     public ArsenalWeaponItem(WeaponTier tier, WeaponKind kind, Properties properties) {
         super(tier.material, (int)(kind == WeaponKind.CLAWS || kind == WeaponKind.LINKED_CLAWS
@@ -29,14 +31,23 @@ public class ArsenalWeaponItem extends net.minecraft.world.item.SwordItem {
         float damage=kind==WeaponKind.CLAWS || kind==WeaponKind.LINKED_CLAWS ? tier.clawDamage()-1
             : kind==WeaponKind.SCIMITAR ? com.nanonaitor.arsenal.registry.ModItems.roundedScimitarDamage(tier)-1
             : tier.material.getAttackDamageBonus()+kind.damageBaseline;
-        float speed=kind==WeaponKind.BATTERING_RAM && tier==WeaponTier.GOLD?-3:kind.speedModifier;
-        combatAttributes=com.google.common.collect.ImmutableMultimap.of(
-            net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE,new net.minecraft.world.entity.ai.attributes.AttributeModifier(BASE_ATTACK_DAMAGE_UUID,"Weapon modifier",damage,net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION),
-            net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_SPEED,new net.minecraft.world.entity.ai.attributes.AttributeModifier(BASE_ATTACK_SPEED_UUID,"Weapon modifier",speed,net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION));
+        this.damage=damage;
+        this.speed=kind==WeaponKind.BATTERING_RAM && tier==WeaponTier.GOLD?-3:kind.speedModifier;
     }
 
     @Override public com.google.common.collect.Multimap<net.minecraft.world.entity.ai.attributes.Attribute,net.minecraft.world.entity.ai.attributes.AttributeModifier> getDefaultAttributeModifiers(EquipmentSlot slot){
-        return slot==EquipmentSlot.MAINHAND ? combatAttributes : super.getDefaultAttributeModifiers(slot);
+        return slot==EquipmentSlot.MAINHAND ? combatAttributes() : super.getDefaultAttributeModifiers(slot);
+    }
+
+    /** This weapon's damage and attack speed, with the config's multipliers for its kind. */
+    private synchronized com.google.common.collect.Multimap<net.minecraft.world.entity.ai.attributes.Attribute,net.minecraft.world.entity.ai.attributes.AttributeModifier> combatAttributes(){
+        double damageBy=com.nanonaitor.arsenal.config.SyncedConfig.damageMultiplier(kind.id), speedBy=com.nanonaitor.arsenal.config.SyncedConfig.speedMultiplier(kind.id);
+        if(combatAttributes!=null && damageBy==builtDamage && speedBy==builtSpeed)return combatAttributes;
+        builtDamage=damageBy;builtSpeed=speedBy;
+        // The multipliers cover the whole value: the player's own 1 damage and 4 attack speed included.
+        return combatAttributes=com.google.common.collect.ImmutableMultimap.of(
+            net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE,new net.minecraft.world.entity.ai.attributes.AttributeModifier(BASE_ATTACK_DAMAGE_UUID,"Weapon modifier",damageBy==1?damage:(1+damage)*damageBy-1,net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION),
+            net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_SPEED,new net.minecraft.world.entity.ai.attributes.AttributeModifier(BASE_ATTACK_SPEED_UUID,"Weapon modifier",speedBy==1?speed:(4+speed)*speedBy-4,net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION));
     }
 
     public WeaponTier tier() { return tier; }
@@ -94,10 +105,9 @@ public class ArsenalWeaponItem extends net.minecraft.world.item.SwordItem {
         // right-click over a main-hand Arsenal weapon.
         if (hand == InteractionHand.MAIN_HAND && offhandGuard(player))
             return net.minecraft.world.InteractionResultHolder.pass(player.getItemInHand(hand));
-        // Crouch + use guards; standing use does nothing by itself (held during a
-        // wind-up it speeds the spin, handled by the attack controls).
+        // Holding use spins the ball, with the other hand free to hold the chain.
         if (kind == WeaponKind.BALL_AND_CHAIN && hand == InteractionHand.MAIN_HAND
-            && player.getOffhandItem().isEmpty() && player.isShiftKeyDown()) {
+            && player.getOffhandItem().isEmpty()) {
             player.startUsingItem(hand);
             return net.minecraft.world.InteractionResultHolder.consume(player.getItemInHand(hand));
         }
@@ -168,7 +178,7 @@ public class ArsenalWeaponItem extends net.minecraft.world.item.SwordItem {
                 lines.add(Component.literal(com.nanonaitor.arsenal.combat.CombatEvents.aimedSmash()
                     ? "The smash lands where you look: on a foe, the ground or a wall."
                     : "The smash sweeps a wide arc in front of you.").withStyle(ChatFormatting.GOLD));
-                lines.add(Component.literal("Charge increases damage and blast size.").withStyle(ChatFormatting.GOLD));
+                lines.add(Component.literal("Charge increases damage and blast size; a full charge doubles damage.").withStyle(ChatFormatting.GOLD));
                 lines.add(Component.literal("Full charge: Armor Fracture and 20% Stun chance.").withStyle(ChatFormatting.YELLOW));
                 lines.add(Component.literal("Caps at " + tier.fractureCap + " stacks; 30 secs on mobs, 10 secs on players.").withStyle(ChatFormatting.GRAY));
             }
@@ -194,6 +204,7 @@ public class ArsenalWeaponItem extends net.minecraft.world.item.SwordItem {
             }
             case BATTERING_RAM -> {
                 lines.add(Component.literal("Entity damage uses the attack charge present when the ram begins.").withStyle(ChatFormatting.YELLOW));
+                if(com.nanonaitor.arsenal.config.SyncedConfig.get("ramBreakBlocks",com.nanonaitor.arsenal.config.ArsenalConfig.RAM_BREAK_BLOCKS))
                 lines.add(Component.literal(switch (tier.baseline()) {
                     case WOOD -> "Breaks soft terrain, foliage, wool and glass.";
                     case STONE, COPPER, GOLD -> "Also breaks planks and constructed wooden blocks.";
@@ -203,15 +214,15 @@ public class ArsenalWeaponItem extends net.minecraft.world.item.SwordItem {
                 }).withStyle(ChatFormatting.GRAY));
             }
             case BALL_AND_CHAIN -> {
-                int charges = tier == WeaponTier.GOLD ? 2 : 3;
-                lines.add(Component.literal("Full charge with " + charges
-                    + " swings: " + tier.armorPiercePercent() + "% armor piercing.")
+                lines.add(Component.literal(com.nanonaitor.arsenal.config.SyncedConfig.get("ballSpinBlocks",
+                    com.nanonaitor.arsenal.config.ArsenalConfig.BALL_SPIN_BLOCKS)
+                    ? "Hold use to spin it: charges damage, blocks attacks."
+                    : "Hold use to spin it: charges damage.").withStyle(ChatFormatting.AQUA));
+                lines.add(Component.literal("Spin charges: x1, x1.5, x2 damage and farther throws.").withStyle(ChatFormatting.GRAY));
+                lines.add(Component.literal("3 charges: " + tier.armorPiercePercent() + "% armor piercing.")
                     .withStyle(ChatFormatting.GOLD));
-                lines.add(Component.literal("More spins: farther, harder throws.").withStyle(ChatFormatting.GRAY));
-                lines.add(Component.literal("Crouch + use to guard; hold use to spin faster.").withStyle(ChatFormatting.AQUA));
                 lines.add(Component.literal("Smashes projectiles in its path.").withStyle(ChatFormatting.GRAY));
-                lines.add(Component.literal("An occupied offhand halves rotation speed.")
-                    .withStyle(ChatFormatting.DARK_RED));
+                lines.add(Component.literal("Spinning needs an empty offhand.").withStyle(ChatFormatting.DARK_RED));
             }
             case BLADE_STAFF -> {
                 lines.add(Component.literal("Normal attacks use the game's regular attack controls.").withStyle(ChatFormatting.YELLOW));
@@ -223,7 +234,7 @@ public class ArsenalWeaponItem extends net.minecraft.world.item.SwordItem {
                 lines.add(Component.literal("Reflection also returns harmful effects delivered by the attack.").withStyle(ChatFormatting.DARK_PURPLE));
                 lines.add(Component.literal("Reflected non-melee attacks Stun their attacker for 1 sec.").withStyle(ChatFormatting.DARK_PURPLE));
                 lines.add(Component.literal("Missed reflection: 3 sec cooldown; successful reflection: 0.5 sec.").withStyle(ChatFormatting.GRAY));
-                lines.add(Component.literal("An occupied offhand disables reflection and halves attack speed.").withStyle(ChatFormatting.DARK_RED));
+                lines.add(Component.literal("An occupied offhand disables reflection.").withStyle(ChatFormatting.DARK_RED));
             }
         }
         WeaponTooltipLayout.details(lines,detailStart);
@@ -245,7 +256,7 @@ public class ArsenalWeaponItem extends net.minecraft.world.item.SwordItem {
             case LINKED_CLAWS -> "Linked to the matching main-hand claws.";
             case FLAIL -> "Hold attack to strike every target within 4 blocks.";
             case BATTERING_RAM -> "Hold use to charge with an empty offhand; attack for extra knockback.";
-            case BALL_AND_CHAIN -> "Hold Attack to Swing, let go to release.";
+            case BALL_AND_CHAIN -> "Hold attack to keep throwing.";
             case BLADE_STAFF -> "Two-ended blade with timed combat-damage reflection.";
         };
     }

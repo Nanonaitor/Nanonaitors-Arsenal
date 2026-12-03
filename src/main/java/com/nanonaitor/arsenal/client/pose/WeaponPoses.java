@@ -49,7 +49,7 @@ public final class WeaponPoses {
         /** Attack-speed-timed swing progress 0..1, or -1. */
         public float attackPhase = -1.0F;
         public int attackCount;
-        /** Flail orbit or ball-and-chain wind-up angle, or NaN. */
+        /** Flail orbit or ball-and-chain spin angle, or NaN. */
         public double spinAngle = Double.NaN;
         /** Ball-and-chain throw progress 0..1, or -1. */
         public double throwProgress = -1.0D;
@@ -90,7 +90,6 @@ public final class WeaponPoses {
 
     /** Capture tool hooks for the local player; null/false in normal play. */
     public static java.util.function.Consumer<Input> debugOverride;
-    public static boolean debugBallGuard;
     /** Capture tool only: a fixed time into the current motion (-1 = off). */
     public static float debugSegmentAge = -1.0F;
 
@@ -147,9 +146,8 @@ public final class WeaponPoses {
         } else if (kind(main, WeaponKind.BALL_AND_CHAIN)) {
             in.kind = Kind.BALL;
             in.twoHanded = off.isEmpty();
-            in.spinAngle = WeaponVisualState.ballWindupAngle(player, partial);
+            in.spinAngle = WeaponVisualState.ballSpinAngle(player, partial);
             in.throwProgress = WeaponVisualState.ballThrowProgress(player, partial);
-            in.active = WeaponVisualState.ballGuarding(player);
         } else if (kind(main, WeaponKind.FLAIL)) {
             in.kind = Kind.FLAIL;
             in.spinAngle = WeaponVisualState.flailAngle(player, partial);
@@ -611,7 +609,6 @@ public final class WeaponPoses {
                     // hand holds the slack of the chain in front of the chest.
                     return new Pose().right(-1.35F - 0.75F * s, -0.15F, 0.15F * c).left(-0.95F + 0.08F * s, 0.50F, 0.0F);
                 }
-                if (in.active && in.twoHanded) return new Pose().right(-1.05F, -0.50F, 0.0F).left(-1.05F, 0.50F, 0.0F);
                 return null;
             }
             case FLAIL: {

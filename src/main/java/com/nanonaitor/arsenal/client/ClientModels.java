@@ -18,19 +18,14 @@ final class ClientModels {
          && entity.getMainHandItem().getItem() instanceof ArsenalWeaponItem main && main.kind()==WeaponKind.SCIMITAR
          && entity.getOffhandItem().getItem() instanceof ArsenalWeaponItem off && off.kind()==WeaponKind.SCIMITAR;
      if(kind==WeaponKind.BLADE_STAFF) active=AbilityVisualState.staffReflecting(entity);
-     if(entity==Minecraft.getInstance().player && level!=null){
-      if(kind==WeaponKind.FLAIL) active=entity instanceof net.minecraft.world.entity.player.Player p && WeaponVisualState.flailSpinning(p);
-      if(kind==WeaponKind.BALL_AND_CHAIN && entity instanceof net.minecraft.world.entity.player.Player p)
-       active|=!Double.isNaN(WeaponVisualState.ballWindupAngle(p,0)) || WeaponVisualState.ballThrowProgress(p,0)>=0;
-     }
+     if(kind==WeaponKind.FLAIL && entity==Minecraft.getInstance().player && level!=null)
+      active=entity instanceof net.minecraft.world.entity.player.Player p && WeaponVisualState.flailSpinning(p);
     }
+    // The ball is drawn apart from the hand while it spins or flies.
+    if(kind==WeaponKind.BALL_AND_CHAIN) active=entity instanceof net.minecraft.world.entity.player.Player p && p.getMainHandItem()==stack
+      && (!Double.isNaN(WeaponVisualState.ballSpinAngle(p,0)) || WeaponVisualState.ballThrowProgress(p,0)>=0);
     return active?1:0;
    })));
-  ModItems.WEAPONS.get(WeaponKind.BALL_AND_CHAIN).values().forEach(entry ->
-   ItemProperties.register(entry.get(),new ResourceLocation(ArsenalMod.MOD_ID,"guarding"),(stack,level,entity,seed)->
-    entity!=null && entity.isUsingItem() && entity.getUseItem()==stack && entity.getOffhandItem().isEmpty()
-      && entity.isCrouching()
-      && !(stack.hasTag() && stack.getTag().getBoolean("ArsenalActive")) ? 1 : 0));
   // Third-person weapon poses: the staff held crosswise in both hands, the ram at the hip.
   ModItems.WEAPONS.get(WeaponKind.BLADE_STAFF).values().forEach(entry ->
    ItemProperties.register(entry.get(),new ResourceLocation(ArsenalMod.MOD_ID,"posed"),(stack,level,entity,seed)->

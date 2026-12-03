@@ -6,10 +6,10 @@ import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 public final class ModNetwork {
- public static final byte FLAIL=1, BALL_CHAIN=2, RAM=3, BULWARK_BASH=4, CLAW=5, CLAW_MAIN=6, MORNING_STAR=7, BULWARK_ATTACK=8, BULWARK_MENU_GUARD=9, SCIMITAR_ATTACK=10, BALL_WIND_BOOST=11, TARTSY_BASH=12, BLADE_STAFF_ATTACK=13, BLADE_STAFF_REFLECT=14;
+ public static final byte FLAIL=1, BALL_CHAIN=2, RAM=3, BULWARK_BASH=4, CLAW=5, CLAW_MAIN=6, MORNING_STAR=7, BULWARK_ATTACK=8, BULWARK_MENU_GUARD=9, SCIMITAR_ATTACK=10, TARTSY_BASH=12, BLADE_STAFF_ATTACK=13, BLADE_STAFF_REFLECT=14;
  public static final byte CANCEL_WEAPON_INPUTS=15;
  public static final byte SCIMITAR_BASH=16;
- private static final String VERSION="7";
+ private static final String VERSION="8";
  private static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation(ArsenalMod.MOD_ID,"controls"),()->VERSION,VERSION::equals,VERSION::equals);
  public static void init(){
   CHANNEL.messageBuilder(ControlPacket.class,0,NetworkDirection.PLAY_TO_SERVER)
@@ -34,7 +34,20 @@ public final class ModNetwork {
      net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
        ()->()->com.nanonaitor.arsenal.client.MorningSmashFx.start(new net.minecraft.world.phys.Vec3(m.x,m.y,m.z),m.face,m.radius,m.quarters));
      c.get().setPacketHandled(true);}).add();
+  CHANNEL.messageBuilder(BallThrowPacket.class,4,NetworkDirection.PLAY_TO_CLIENT)
+   .encoder((m,b)->{b.writeVarInt(m.player);b.writeByte(m.charge);b.writeFloat(m.distance);b.writeFloat(m.x);b.writeFloat(m.y);b.writeFloat(m.z);b.writeVarInt(m.duration);b.writeVarInt(m.ready);})
+   .decoder(b->new BallThrowPacket(b.readVarInt(),b.readByte(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readVarInt(),b.readVarInt()))
+   .consumerMainThread((m,c)->{
+     net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
+       ()->()->com.nanonaitor.arsenal.client.WeaponVisualState.ballThrown(m.player,m.charge,m.distance,new net.minecraft.world.phys.Vec3(m.x,m.y,m.z),m.duration,m.ready));
+     c.get().setPacketHandled(true);}).add();
  }
+ /** A Ball and Chain throw started: drawn by everyone who sees the player; ready is when the next may start. */
+ public static void ballThrow(net.minecraft.server.level.ServerPlayer player,int charge,double distance,net.minecraft.world.phys.Vec3 d,int duration,int ready){
+  CHANNEL.send(net.minecraftforge.network.PacketDistributor.TRACKING_ENTITY_AND_SELF.with(()->player),
+   new BallThrowPacket(player.getId(),(byte)charge,(float)distance,(float)d.x,(float)d.y,(float)d.z,duration,ready));
+ }
+ private record BallThrowPacket(int player,byte charge,float distance,float x,float y,float z,int duration,int ready){}
  public static final byte FX_ARMOR_BREAK=1, FX_SHAKE=2, FX_RAM_CRASH=3;
  /** An effect for one player only (camera shake, ram crash). */
  public static void fx(net.minecraft.server.level.ServerPlayer player,byte type,int entityId,int value){

@@ -54,6 +54,8 @@ public final class PoseCapture {
         float pitch = Float.NaN;
         /** A live smash scene instead of a posed still. */
         String smash;
+        /** A live scene driven by the real attack, use and walk keys. */
+        String live;
         Shot(String sheet, String label, String main, String off, Consumer<WeaponPoses.Input> override) {
             this.sheet = sheet; this.label = label; this.main = main; this.off = off; this.override = override;
         }
@@ -91,23 +93,19 @@ public final class PoseCapture {
         add("ball_and_chain", "idle", ball, null, in -> {});
         for (int q = 0; q < 4; q++) {
             double angle = q * Math.PI / 2.0D;
-            add("ball_and_chain", "wind-up " + (q * 90) + " deg", ball, null, in -> {})
-                .setup = () -> WeaponVisualState.debugWindupAngle = angle;
+            add("ball_and_chain", "spin " + (q * 90) + " deg", ball, null, in -> {})
+                .setup = () -> WeaponVisualState.debugSpinAngle = angle;
         }
         for (double t : new double[] {0.1D, 0.3D, 0.58D, 0.75D})
             add("ball_and_chain", "throw " + Math.round(t * 100) + "%", ball, null, in -> {})
                 .setup = () -> { WeaponVisualState.debugThrowProgress = t; WeaponVisualState.debugThrowCharge = 2; };
         add("ball_and_chain", "full-charge throw 35% (trail, tumble)", ball, null, in -> {})
             .setup = () -> { WeaponVisualState.debugThrowProgress = 0.35D; WeaponVisualState.debugThrowCharge = 3; };
-        Shot guard = add("ball_and_chain", "crouch guard", ball, null, in -> {});
-        guard.setup = () -> WeaponPoses.debugBallGuard = true; guard.crouch = true;
         add("ball_and_chain", "armour crack icon", ball, null, in -> {}).setup = () ->
             com.nanonaitor.arsenal.client.ArsenalClientFx.receive(com.nanonaitor.arsenal.network.ModNetwork.FX_ARMOR_BREAK,
                 Minecraft.getInstance().player.getId(), 200);
-        add("ball_and_chain", "one hand wind-up 90 deg", ball, torch, in -> {})
-            .setup = () -> WeaponVisualState.debugWindupAngle = Math.PI / 2.0D;
-        Shot guardFp = add("ball_and_chain", "first person guard", ball, null, in -> {});
-        guardFp.setup = () -> WeaponPoses.debugBallGuard = true; guardFp.firstPerson = true; guardFp.crouch = true;
+        add("ball_and_chain", "one hand spin 90 deg", ball, torch, in -> {})
+            .setup = () -> WeaponVisualState.debugSpinAngle = Math.PI / 2.0D;
 
         String flail = ID + "flail_iron";
         add("flail", "idle", flail, null, in -> {});
@@ -166,6 +164,18 @@ public final class PoseCapture {
             shot.firstPerson = true; shot.pitch = (Float)scene[1]; shot.smash = (String)scene[0];
         }
 
+        for (String scene : new String[] {"throw", "spin", "walk", "spin fp", "throw fp"}) {
+            Shot shot = add("live", scene, ball, null, in -> {});
+            shot.live = scene; shot.firstPerson = scene.endsWith("fp"); shot.pitch = 0.0F;
+        }
+        for (String scene : new String[] {"flail", "flail fp"}) {
+            Shot shot = add("live", scene, flail, null, in -> {});
+            shot.live = scene; shot.firstPerson = scene.endsWith("fp"); shot.pitch = 0.0F;
+        }
+        for (String scene : new String[] {"use chest", "use villager", "use cow"})
+            add("use", scene, "minecraft:stick", ID + "scimitar_iron", in -> {}).live = scene;
+        add("live", "menu", ball, null, in -> {}).live = "menu";
+
         String bulwark = ID + "sun_war_bulwark";
         add("bulwark", "two hands, carry", bulwark, null, in -> in.active = false);
         add("bulwark", "braced", bulwark, null, in -> in.active = true).setup = () -> {
@@ -175,7 +185,7 @@ public final class PoseCapture {
         add("bulwark", "one hand, carry", bulwark, torch, in -> {});
 
         // Enchanted: the glint runs along the chain and ball too.
-        add("glint", "enchanted ball wind-up", ball, null, in -> {}).setup = () -> WeaponVisualState.debugWindupAngle = Math.PI / 2.0D;
+        add("glint", "enchanted ball spin", ball, null, in -> {}).setup = () -> WeaponVisualState.debugSpinAngle = Math.PI / 2.0D;
         SHOTS.get(SHOTS.size() - 1).enchanted = true;
         add("glint", "enchanted flail whirl", flail, null, in -> {}).setup = () -> WeaponVisualState.debugFlailAngle = -Math.PI / 2.0D;
         SHOTS.get(SHOTS.size() - 1).enchanted = true;
@@ -191,16 +201,15 @@ public final class PoseCapture {
             add("custom_" + t, "claws", ID + "claws_" + t, null, in -> { in.attackPhase = -1; in.offAttackPhase = -1; });
             add("custom_" + t, "battering ram", ID + "battering_ram_" + t, null, in -> in.active = false);
             add("custom_" + t, "flail whirl", ID + "flail_" + t, null, in -> {}).setup = () -> WeaponVisualState.debugFlailAngle = -Math.PI / 2.0D;
-            add("custom_" + t, "ball wind-up", ID + "ball_and_chain_" + t, null, in -> {}).setup = () -> WeaponVisualState.debugWindupAngle = Math.PI / 2.0D;
+            add("custom_" + t, "ball spin", ID + "ball_and_chain_" + t, null, in -> {}).setup = () -> WeaponVisualState.debugSpinAngle = Math.PI / 2.0D;
         }
     }
 
     private static void reset() {
         WeaponPoses.debugOverride = null;
-        WeaponPoses.debugBallGuard = false;
         WeaponPoses.debugSegmentAge = -1.0F;
         WeaponPoses.debugGuard = null;
-        WeaponVisualState.debugWindupAngle = Double.NaN;
+        WeaponVisualState.debugSpinAngle = Double.NaN;
         WeaponVisualState.debugThrowProgress = -1.0D;
         WeaponVisualState.debugFlailAngle = Double.NaN;
         AttackTiming.debugPhase = -1.0F;
@@ -277,6 +286,17 @@ public final class PoseCapture {
         WeaponPoses.debugOverride = shot.override;
         shot.setup.run();
         mc.player.setShiftKeyDown(shot.crouch);
+        if (shot.live != null) {
+            WeaponPoses.debugOverride = null;
+            if (!shot.live.equals("menu")) place(mc, shot);
+            // Wide and from above: the whole circle the Flail draws.
+            if (shot.live.equals("flail")) { camPos = new net.minecraft.world.phys.Vec3(mc.player.getX(), mc.player.getY() + 4.5D, mc.player.getZ() + 8.5D); camPitch = 28.0F; } else camPitch = 8.0F;
+            if (liveStep(mc, shot, ++wait)) return;
+            wait = 0;
+            shotIndex++;
+            if (shotIndex < SHOTS.size()) begin(mc, server);
+            return;
+        }
         if (shot.smash != null) {
             place(mc, shot);
             if (smashStep(mc, shot, ++wait)) return;
@@ -295,6 +315,88 @@ public final class PoseCapture {
         view = 0;
         shotIndex++;
         if (shotIndex < SHOTS.size()) begin(mc, server);
+    }
+
+    private static double liveX;
+    private static int gaps;
+
+    /** Holds the real keys for a while, photographing and logging what happens. True while it runs. */
+    private static boolean liveStep(Minecraft mc, Shot shot, int t) {
+        var log = com.mojang.logging.LogUtils.getLogger();
+        var p = mc.player;
+        String name = "live__" + shot.live.replace(' ', '_') + "__t";
+        if (shot.live.equals("menu")) {
+            if (t == 1) mc.setScreen(net.minecraftforge.client.ConfigScreenHandler.getScreenFactoryFor(
+                net.minecraftforge.fml.ModList.get().getModContainerById(ArsenalMod.MOD_ID).get().getModInfo()).get().apply(mc, null));
+            // Open the first page, then its last page, as clicks would.
+            int[][] press = {{20, 0}, {40, 6}};
+            for (int[] step : press) if (t == step[0]) {
+                var list = (net.minecraft.client.gui.components.ContainerObjectSelectionList<?>)mc.screen.children().get(0);
+                var button = (net.minecraft.client.gui.components.Button)list.children().get(step[1]).children().get(0);
+                button.onPress();
+            }
+            if (t == 10 || t == 30 || t == 50) capture(mc, name + t);
+            if (t == 60) mc.setScreen(null);
+            return t < 62;
+        }
+        var server = mc.getSingleplayerServer();
+        if (t == 1) server.execute(() -> {
+            var sp = server.getPlayerList().getPlayer(p.getUUID());
+            var w = sp.serverLevel();
+            for (var e : w.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, sp.getBoundingBox().inflate(30)))
+                if (e != sp) e.discard();
+            for (int x = -5; x <= 5; x++) for (int z = 1; z <= 7; z++) for (int y = 0; y <= 5; y++)
+                w.setBlockAndUpdate(new net.minecraft.core.BlockPos(x, -60 + y, z), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+        });
+        if (shot.live.startsWith("use")) {
+            // An off-hand Scimitar slashes only when right-click has nothing else to do.
+            if (t == 5) server.execute(() -> {
+                var sp = server.getPlayerList().getPlayer(p.getUUID());
+                var at = sp.getEyePosition().add(sp.getLookAngle().scale(2.0D));
+                if (shot.live.endsWith("chest")) sp.serverLevel().setBlockAndUpdate(net.minecraft.core.BlockPos.containing(at),
+                    net.minecraft.world.level.block.Blocks.CHEST.defaultBlockState());
+                else {
+                    var type = shot.live.endsWith("cow") ? net.minecraft.world.entity.EntityType.COW : net.minecraft.world.entity.EntityType.VILLAGER;
+                    var mob = type.create(sp.serverLevel());
+                    ((net.minecraft.world.entity.Mob)mob).setNoAi(true);
+                    mob.setPos(at.x, at.y - 1.0D, at.z);
+                    sp.serverLevel().addFreshEntity(mob);
+                }
+            });
+            mc.options.keyUse.setDown(t >= 20 && t < 23);
+            if (t >= 20 && t < 26) log.info("LIVE {} t={} aims={} offhandSlash={} screen={}", shot.live, t,
+                mc.hitResult == null ? null : mc.hitResult.getType(),
+                p.swinging && p.swingingArm == net.minecraft.world.InteractionHand.OFF_HAND, mc.screen != null);
+            if (t == 30) mc.setScreen(null);
+            return t < 35;
+        }
+        boolean attack = false, use = false, forward = false;
+        if (shot.live.startsWith("throw")) attack = t >= 10 && t < 60;
+        if (shot.live.startsWith("flail")) attack = t >= 10 && t < 60;
+        if (shot.live.startsWith("spin")) { use = t >= 10 && t < 80; attack = t == 84 || t == 85; }
+        if (shot.live.equals("walk")) { forward = t >= 10; use = t >= 50; }
+        mc.options.keyAttack.setDown(attack);
+        mc.options.keyUse.setDown(use);
+        mc.options.keyUp.setDown(forward);
+        if (shot.live.equals("walk")) {
+            if (t == 20) liveX = p.getZ();
+            if (t == 40) log.info("LIVE walk: {} blocks in 20 ticks", p.getZ() - liveX);
+            if (t == 60) liveX = p.getZ();
+            if (t == 80) log.info("LIVE walk while spinning: {} blocks in 20 ticks", p.getZ() - liveX);
+            return t < 81;
+        }
+        double progress = WeaponVisualState.ballThrowProgress(p, 0), spin = WeaponVisualState.ballSpinAngle(p, 0);
+        if (shot.live.startsWith("throw")) {
+            if (t > 15 && t < 60 && progress < 0) gaps++;
+            if (t == 60) { log.info("LIVE {}: {} ticks without the ball out while attack was held", shot.live, gaps); gaps = 0; }
+        }
+        double[] thrown = com.nanonaitor.arsenal.combat.CombatEvents.ballThrow(p);
+        if (shot.live.startsWith("throw") || shot.live.startsWith("spin")) log.info("LIVE {} t={} spin={} throw={} charge={} out={}", shot.live, t,
+            String.format("%.2f", spin), String.format("%.2f", progress), com.nanonaitor.arsenal.combat.CombatEvents.ballSpinCharge(p),
+            thrown == null ? "-" : java.util.Arrays.toString(thrown));
+        for (int at : new int[] {15, 18, 22, 26, 29, 40, 50, 75, 90, 96})
+            if (t == at) capture(mc, name + String.format("%03d", t));
+        return t < 110;
     }
 
     /** Builds the scene, charges for 45 ticks, releases, and photographs the result. True while it runs. */
@@ -370,7 +472,7 @@ public final class PoseCapture {
     }
 
     private static net.minecraft.world.phys.Vec3 camPos;
-    private static float camYaw;
+    private static float camYaw, camPitch = 8.0F;
     private static boolean cameraHooked;
 
     private static void hookCamera() {
@@ -380,7 +482,7 @@ public final class PoseCapture {
             (net.minecraftforge.client.event.ViewportEvent.ComputeCameraAngles e) -> {
                 if (camPos == null || Minecraft.getInstance().options.getCameraType().isFirstPerson()) return;
                 e.setYaw(camYaw);
-                e.setPitch(8.0F);
+                e.setPitch(camPitch);
                 try {
                     var set = net.minecraft.client.Camera.class.getDeclaredMethod("setPosition", net.minecraft.world.phys.Vec3.class);
                     set.setAccessible(true);

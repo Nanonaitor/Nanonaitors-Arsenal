@@ -18,7 +18,7 @@ public final class ChainWeaponStats {
         return Math.max(1.0D, com.nanonaitor.arsenal.config.SyncedConfig.get("flailReach", com.nanonaitor.arsenal.config.ArsenalConfig.FLAIL_REACH) + attributeReachBonus(owner));
     }
 
-    public static double ballWindupReach(LivingEntity owner, ItemStack stack) {
+    public static double ballSpinReach(LivingEntity owner, ItemStack stack) {
         return Math.max(1.0D, com.nanonaitor.arsenal.config.SyncedConfig.get("ballWindupReach", com.nanonaitor.arsenal.config.ArsenalConfig.BALL_WINDUP_REACH) + attributeReachBonus(owner) + longChainBonus(owner, stack));
     }
 
@@ -28,11 +28,12 @@ public final class ChainWeaponStats {
     }
 
     public static int swingIntervalTicks(LivingEntity owner, ItemStack stack) {
-        return swingIntervalTicks(owner, stack, false);
+        return Math.max(1, (int)Math.round(20.0D / attackSpeed(owner, stack)));
     }
 
-    public static int swingIntervalTicks(LivingEntity owner, ItemStack stack, boolean windBoost) {
-        return Math.max(1, (int)Math.round(20.0D / attackSpeed(owner, stack, windBoost)));
+    /** One turn of the spinning Ball and Chain, a little faster than its throws. */
+    public static int ballSpinTicks(LivingEntity owner, ItemStack stack) {
+        return Math.max(1, (int)Math.round(20.0D / (attackSpeed(owner, stack) + 0.15D)));
     }
 
     /** Scales the complete outward-and-return trip with the same live speed as rotations. */
@@ -46,24 +47,12 @@ public final class ChainWeaponStats {
     }
 
     public static double attackSpeed(LivingEntity owner, ItemStack stack) {
-        return attackSpeed(owner, stack, false);
-    }
-
-    public static double attackSpeed(LivingEntity owner, ItemStack stack, boolean windBoost) {
         double speed = owner.getAttributeValue(Attributes.ATTACK_SPEED)
             + 0.2D * ModEnchantments.level(owner, stack, ModEnchantments.ROTATION_FORCE);
-        if (windBoost && stack.getItem() instanceof ArsenalWeaponItem weapon
-            && weapon.kind() == WeaponKind.BALL_AND_CHAIN) speed += 0.30D;
         // Haste still primarily modifies mining speed, so chain rotations explicitly
         // treat every Haste level as ten percent additional attack/animation speed.
         var haste = owner.getEffect(MobEffects.DIG_SPEED);
         if (haste != null) speed *= 1.0D + 0.10D * (haste.getAmplifier() + 1);
-        // An occupied offhand slows only Ball & Chain rotations/releases. It is
-        // not a general attack-speed debuff and attempting an unavailable guard
-        // must not slow unrelated attacks.
-        if (stack.getItem() instanceof ArsenalWeaponItem weapon
-            && weapon.kind() == WeaponKind.BALL_AND_CHAIN
-            && !owner.getOffhandItem().isEmpty()) speed *= 0.50D;
         return Math.max(0.05D, speed);
     }
 

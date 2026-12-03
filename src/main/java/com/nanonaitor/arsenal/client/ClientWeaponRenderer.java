@@ -5,7 +5,6 @@ import com.mojang.math.Axis;
 import com.nanonaitor.arsenal.client.pose.WeaponPoses;
 import com.nanonaitor.arsenal.combat.BallPath;
 import com.nanonaitor.arsenal.combat.ChainWeaponStats;
-import com.nanonaitor.arsenal.combat.TierEffects;
 import com.nanonaitor.arsenal.item.ArsenalWeaponItem;
 import com.nanonaitor.arsenal.item.WeaponKind;
 import com.nanonaitor.arsenal.item.WeaponTier;
@@ -105,6 +104,7 @@ public final class ClientWeaponRenderer {
     public static void renderWorld(RenderLevelStageEvent event) {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             ClawSlashTrails.render(event);
+            FlailTrail.render(event);
             ArsenalClientFx.render(event);
         }
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) MorningSmashFx.render(event);
@@ -133,33 +133,22 @@ public final class ClientWeaponRenderer {
 
     private static void renderBall(PoseStack pose, MultiBufferSource buffers, int light, Player player,
                                    WeaponTier tier, float partial) {
-        Minecraft minecraft = Minecraft.getInstance();
-        boolean firstPerson = player == minecraft.getCameraEntity() && minecraft.options.getCameraType().isFirstPerson();
         double bodyYaw = Math.toRadians(Mth.rotLerp(partial, player.yRotO, player.getYRot()));
         double sinBody = Math.sin(bodyYaw), cosBody = Math.cos(bodyYaw);
         double[] anchor = {-cosBody * 0.28D - sinBody * 0.18D, player.isCrouching() ? 1.05D : 1.25D,
             -sinBody * 0.28D + cosBody * 0.18D};
         double[] hand = WeaponPoses.handOffset(player, partial, true);
         double[] other = player.getOffhandItem().isEmpty() ? WeaponPoses.handOffset(player, partial, false) : null;
-        double windup = WeaponVisualState.ballWindupAngle(player, partial);
+        double spin = WeaponVisualState.ballSpinAngle(player, partial);
         double progress = WeaponVisualState.ballThrowProgress(player, partial);
         ItemStack head = ballVisualStack(tier);
-        if (WeaponVisualState.ballGuarding(player) && !firstPerson) {
-            // Held up in front like a shield, as in first person: centred between both
-            // hands and pushed a little ahead of them; the chain ring faces the hands.
-            float yaw = Mth.rotLerp(partial, player.yBodyRotO, player.yBodyRot);
-            double fx = -Math.sin(Math.toRadians(yaw)), fz = Math.cos(Math.toRadians(yaw));
-            double[] at = {-sinBody * 0.28D, 1.18D, cosBody * 0.28D};
-            if (hand != null && other != null) at = new double[] {(hand[0] + other[0]) * 0.5D + fx * 0.30D,
-                (hand[1] + other[1]) * 0.5D + 0.05D, (hand[2] + other[2]) * 0.5D + fz * 0.30D};
-            renderHead(pose, buffers, light, head, at, -yaw, 0.0F, 0.0F, 0.94F * 1.15F);
-        } else if (!Double.isNaN(windup)) {
-            double scale = ChainWeaponStats.ballWindupReach(player, player.getMainHandItem()) / 3.0D;
-            double localBallZ = (0.75D + Math.cos(windup) * 0.45D) * scale;
-            double[] ball = {anchor[0] - sinBody * localBallZ, anchor[1] + Math.sin(windup) * 0.72D * scale,
+        if (!Double.isNaN(spin)) {
+            double scale = ChainWeaponStats.ballSpinReach(player, player.getMainHandItem()) / 3.0D;
+            double localBallZ = (0.75D + Math.cos(spin) * 0.45D) * scale;
+            double[] ball = {anchor[0] - sinBody * localBallZ, anchor[1] + Math.sin(spin) * 0.72D * scale,
                 anchor[2] + cosBody * localBallZ};
             renderChainAndBall(pose, buffers, light, tier, head, hand != null ? hand : anchor, other, ball,
-                BallPath.windupModelScale(), 0.0F);
+                BallPath.spinModelScale(), 0.0F);
         } else if (progress >= 0.0D) {
             int charge = WeaponVisualState.throwCharge(player);
             double distance = WeaponVisualState.throwDistance(player);
@@ -170,7 +159,7 @@ public final class ClientWeaponRenderer {
                 anchor[2] = look.z / horizontal * 0.18D + look.x / horizontal * 0.28D;
             }
             float scale = BallPath.throwModelScale(charge);
-            if (charge >= TierEffects.maxBallCharges(player, tier)) {
+            if (charge >= 3) {
                 // A fully charged throw leaves a fading trail behind the ball.
                 for (int i = 1; i <= 2; i++) {
                     double trail = BallPath.travel(distance, Math.max(0.0D, progress - i * 0.05D));
@@ -181,7 +170,7 @@ public final class ClientWeaponRenderer {
             double travel = BallPath.travel(distance, progress);
             double[] ball = {anchor[0] + look.x * travel, anchor[1] + look.y * travel, anchor[2] + look.z * travel};
             // The ball tumbles around the chain line in flight.
-            double age = progress * Math.max(1, ClientControls.ballReleaseDuration());
+            double age = progress * WeaponVisualState.throwTicks(player);
             renderChainAndBall(pose, buffers, light, tier, head, hand != null ? hand : anchor, other, ball,
                 scale, (float)(age * 38.0D));
         }
@@ -267,21 +256,6 @@ public final class ClientWeaponRenderer {
             // Own this ability's hand render, bypassing vanilla block/swing transforms.
             event.setCanceled(true);
             renderGuardBlade(event, player, bash);
-            return;
-        }
-        if (player.getMainHandItem().getItem() instanceof ArsenalWeaponItem ball
-            && ball.kind() == WeaponKind.BALL_AND_CHAIN && WeaponVisualState.ballGuarding(player)) {
-            event.setCanceled(true);
-            if (event.getHand() == InteractionHand.MAIN_HAND) {
-                var pose = event.getPoseStack();
-                pose.pushPose();
-                pose.translate(0.0D, -0.52D, -1.05D);
-                // The chain ring faces the player.
-                pose.mulPose(Axis.YP.rotationDegrees(180.0F));
-                pose.scale(1.25F, 1.25F, 1.25F);
-                submitItem(pose, event.getMultiBufferSource(), event.getPackedLight(), ballVisualStack(ball.tier()));
-                pose.popPose();
-            }
             return;
         }
         if (event.getHand() != InteractionHand.MAIN_HAND

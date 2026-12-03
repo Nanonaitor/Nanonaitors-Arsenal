@@ -1,6 +1,7 @@
 package com.nanonaitor.arsenal.client;
 
 import com.nanonaitor.arsenal.client.pose.WeaponPoses;
+import com.nanonaitor.arsenal.config.ArsenalClientConfig;
 import java.lang.reflect.Method;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
@@ -22,7 +23,8 @@ public final class MoBendsCompat {
 
     /** True while Arsenal poses this player's arms for its held weapon. */
     public static boolean posing(LivingEntity entity){
-        return entity instanceof Player player && WeaponPoses.posesArms(player,Minecraft.getInstance().getFrameTime());
+        return ArsenalClientConfig.get(ArsenalClientConfig.MO_BENDS_POSES)
+            && entity instanceof Player player && WeaponPoses.posesArms(player,Minecraft.getInstance().getFrameTime());
     }
 
     /** Called by MoBendsPoseMixin with Mo' Bends' BipedMutator while it draws a model. */

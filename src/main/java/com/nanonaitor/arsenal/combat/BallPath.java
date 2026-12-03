@@ -20,8 +20,8 @@ public final class BallPath {
         return (float)((0.48D + Math.max(1, Math.min(3, charge)) * 0.05D) * BALL_SIZE);
     }
 
-    /** Wind-up head scale. */
-    public static float windupModelScale() {
+    /** Spinning head scale. */
+    public static float spinModelScale() {
         return (float)(0.528D * BALL_SIZE);
     }
 

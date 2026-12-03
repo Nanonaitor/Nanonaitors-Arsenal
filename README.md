@@ -1,8 +1,8 @@
 # Nanonaitor's Arsenal — Forge 1.20.1
 
-Version **0.1.8**. Independent port targeting **Java 17 / Forge 47.4.18**,
+Version **0.1.13**. Independent port targeting **Java 17 / Forge 47.4.18**,
 the Forge version installed in Restless Horizons. Core mechanics are based on
-Arsenal 1.12.2, with fixes reviewed through 2.0.6. See [PARITY-0.1.1.md](PARITY-0.1.1.md) for changes, tests and compatibility limits.
+Arsenal 1.12.2, with changes ported through 2.0.37. See [PARITY-0.1.1.md](PARITY-0.1.1.md) for changes, tests and compatibility limits.
 
 This release does not claim complete 1.12.2 parity or full modpack certification.
 Optional JustLevelingFork Strength (or Talents Attack) requirements, tier defaults and the config switch
@@ -13,7 +13,7 @@ This branch is independent of the 1.12.2 and 26.1.2 source trees.
 
 1. Back up your test world's folder before adding a new mod.
 2. Use a **Minecraft Java 1.20.1 Forge** profile with Forge 47.4.18 or later 47.x.
-3. Copy `build/libs/nanonaitors-arsenal-1.20.1-0.1.8.jar` into that profile's `mods` folder.
+3. Copy `build/libs/nanonaitors-arsenal-1.20.1-0.1.13.jar` into that profile's `mods` folder.
 4. Do not include a 1.12.2/26.1.2 Arsenal JAR or a second version of this port.
 5. Start Minecraft and find the **Arsenal** creative tab. A new world is not required,
    but a disposable creative world is recommended for the first tests.
@@ -30,12 +30,12 @@ Controls below use the default attack/use bindings (left/right mouse).
 
 | Weapon | Behavior / controls |
 | --- | --- |
-| Morning Star | Tap Attack (released within 0.25 s) for a normal hit, scaled by the attack cooldown. Hold to charge a smash (a marker shows where it lands) that lands where you look: on an enemy, the ground or a wall (in open air it is smaller and weaker). Each charge quarter adds +10% damage and a bigger blast that doesn't pass through blocks. Full charge applies stacking Armor Fracture and a 20% Stunned chance. |
+| Morning Star | Tap Attack (released within 0.25 s) for a normal hit, scaled by the attack cooldown. Hold to charge a smash that lands where you look: on an enemy, the ground or a wall (in open air it is smaller and weaker). Charging makes the blast bigger and raises the damage up to x2 at full charge, scaled by the attack cooldown; the blast doesn't pass through blocks. Full charge applies stacking Armor Fracture and a 20% Stunned chance. |
 | Scimitar | Blocking an attack while holding a scimitar (cross-guard or any shield) makes the next scimitar hit or bash deal x1.3 for 5 seconds. Paired blades alternate attacks; hold Use to cross-guard; Attack while guarding to bash. A lone offhand Scimitar can attack with Use. |
 | Claws | Empty offhand creates a linked matching claw. Attack/Use drive each hand; fully charged paired hits bypass normal hit immunity with a shared four-tick minimum per player/target. No guaranteed combo critical. |
-| Flail | Hold Attack for timed area strikes and the rendered chain/spike-ball orbit. |
+| Flail | Hold Attack for timed area strikes; a soft trail follows the spinning head. |
 | Battering Ram | Hold Use with an empty offhand to charge forward and crush eligible blocks. Attack normally for extra knockback (Knockback adds to it). Right-clicking a chest, door, villager or other usable thing uses it instead of charging. Ramming into a wall you can't break stops the charge with a thump and a bounce; release Use to charge again. Hunger must exceed three bars; charge direction is locked. |
-| Ball & Chain | Hold Attack to wind, release to throw/return. Hold Use while winding for faster rotation. Crouch + Use with an empty offhand to guard; Knockback shoves blocked melee attackers. A raised Defender keeps the wind-up and throw going. |
+| Ball & Chain | Attack throws the ball at once along your aim; hold Attack to throw again as soon as it returns. With an empty offhand, hold Use to spin the ball in front of you: each turn hits for half damage, charges the next throw and, while spinning, attacks are blocked (`ballAndChain.spinBlocks`). |
 | Blade Staff | Normal attack controls; hits splash nearby enemies. Use for a one-second combat reflection window. Does not block environmental damage. |
 | Tartsy Shield | Use to guard; Attack while guarding to dash. A confirmed dash hit primes a critical hit. |
 | Sun-War Bulwark | Two-handed guard, armor-scaled bash, passive mitigation and movement penalties. |
@@ -48,15 +48,16 @@ Controls below use the default attack/use bindings (left/right mouse).
 | 2 | 8 blocks | 1.5× |
 | 3 | 12 blocks | 2× |
 
-Gold reaches full power in two rotations. Silver does so with its matching armor
-set when the set-bonus option is enabled. Long Chain and live Forge reach attributes
-add reach; external attack-speed modifiers affect rotation timing.
+A throw without spinning is charge 1; one throw spends the charges. Gold and Silver
+reach full charge a turn sooner with their matching armor set when the set-bonus
+option is enabled. Long Chain and live Forge reach attributes
+add reach; external attack-speed modifiers affect spin timing.
 
 Full-charge throws compensate for armor according to tier: wood 25%; stone/copper/
 gold/bronze 50%; iron/silver/steel/umbrium 75%; remaining tiers 100%.
 This is **not** unrestricted true damage: other mitigation still applies.
 Full-charge outgoing hits fracture armor; mob fracture changes the armor attribute,
-not equipment durability. Winding respects ordinary hit immunity; thrown passes bypass it.
+not equipment durability. Spinning respects ordinary hit immunity; thrown passes bypass it.
 
 ## Tiers and optional integrations
 
@@ -82,11 +83,16 @@ appear in Arsenal's creative tab when their repair materials are available.
 
 ## Configuration
 
-Generated on first launch: `config/nanonaitors_arsenal-common.toml`.
+Change settings in game under Mods > Nanonaitor's Arsenal > Config, in short pages with
+readable names and an explanation on each option, or edit the files. Generated on first
+launch: `config/nanonaitors_arsenal-common.toml`.
 
 - `weapons`: crafting switches per family/shield. Disabled recipes do **not** delete items.
+  `damageMultiplier` and `attackSpeedMultiplier` scale each of the seven weapons (1 = normal).
+- `batteringRam.breakBlocks`: false stops the Ram from breaking blocks.
+- `ballAndChain.spinBlocks`: false stops a spinning ball from blocking attacks.
 - `enchantments`: enable switches and effective Long Chain/Rotation Force caps.
-- `reach`: flail radius, Ball & Chain winding reach and throw reach per charge.
+- `reach`: flail radius, Ball & Chain spin reach and throw reach per charge.
 - `morningStar`: full-charge duration, and `aimedSmash` (true: the smash lands where you look; false: the classic flat sweep in front of you).
 - `compatibility`: shield enchanting, matching armor bonuses, Stunned blacklist,
   and living evolution health threshold.
@@ -98,8 +104,8 @@ Generated on first launch: `config/nanonaitors_arsenal-common.toml`.
   Missing optional effects are skipped instead of preventing startup.
 
 Client options (`config/nanonaitors_arsenal-client.toml`, each player sets their own,
-applied immediately): `animations.weaponPoses`, `animations.attackSpeedSwings`,
-`animations.chainMaterialColors` (off: iron chains, red for Living/Sentient), `morningStar.starImprint` (the star a smash leaves in the ground or wall) and
+applied immediately): `animations.weaponPoses`, `animations.moBendsPoses`, `animations.attackSpeedSwings`,
+`animations.chainMaterialColors` (off: iron chains, red for Living/Sentient), `morningStar.starImprint` (the star a smash leaves in the ground or wall), `flail.reachRing` (off: a faint ring showing the Flail's reach) and
 `sounds.volume` (0 to 2) for Arsenal's own sounds.
 
 Custom materials (`config/nanonaitors_arsenal-materials.toml`): up to eight of your

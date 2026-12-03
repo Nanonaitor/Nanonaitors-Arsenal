@@ -107,29 +107,178 @@ public final class PortedRulesGameTests {
     }
 
     @GameTest(template = "empty", templateNamespace = "forge")
-    public static void ballGuardNeedsCrouchAndShovesWithKnockback(GameTestHelper h) {
+    public static void spinningBallBlocksAndShovesWithKnockback(GameTestHelper h) {
         var p = player(h, "BallGuard");
         var ball = weapon(WeaponKind.BALL_AND_CHAIN, WeaponTier.IRON);
         ball.enchant(Enchantments.KNOCKBACK, 2);
         p.setItemSlot(EquipmentSlot.MAINHAND, ball);
-        p.setShiftKeyDown(false);
         ball.use(h.getLevel(), p, InteractionHand.MAIN_HAND);
-        h.assertTrue(!p.isUsingItem(), "Standing right-click does not guard");
-        p.setShiftKeyDown(true);
-        ball.use(h.getLevel(), p, InteractionHand.MAIN_HAND);
-        h.assertTrue(p.isUsingItem() && CombatEvents.ballGuarding(p), "Crouch + right-click guards");
+        h.assertTrue(p.isUsingItem() && CombatEvents.ballSpinning(p), "Holding use spins the ball, no crouching needed");
         var attacker = dummy(h, 2);
+        var behind = h.spawn(EntityType.ZOMBIE, new BlockPos(1, 1, 0));
         Vec3 before = attacker.getDeltaMovement();
-        boolean blocked = CombatEvents.onLivingAttack(new LivingAttackEvent(p, p.damageSources().mobAttack(attacker), 4));
-        h.assertTrue(blocked, "The guard blocks the melee hit");
-        h.assertTrue(attacker.getHealth() == 100, "The shove deals no damage");
-        h.assertTrue(attacker.getDeltaMovement().z > before.z + 0.1D, "Knockback shoves the attacker away");
+        h.assertTrue(CombatEvents.onLivingAttack(new LivingAttackEvent(p, p.damageSources().mobAttack(attacker), 4)), "The spin blocks a hit from the front");
+        h.assertTrue(ball.getDamageValue() == 2, "Blocking wears the ball by half the damage");
+        h.assertTrue(attacker.getHealth() == 100 && attacker.getDeltaMovement().z > before.z + 0.1D, "Knockback shoves the attacker away unhurt");
+        h.assertTrue(CombatEvents.onLivingAttack(new LivingAttackEvent(p, p.damageSources().mobAttack(behind), 4)), "And a hit from behind");
+        h.assertTrue(!CombatEvents.onLivingAttack(new LivingAttackEvent(p, p.damageSources().fall(), 4)), "Falling is not blocked");
         h.assertTrue(CombatEvents.guardKnockback(0) == 0 && Math.abs(CombatEvents.guardKnockback(2) - 1.4F) < .001F,
             "Shove scales with the Knockback level");
-        p.setShiftKeyDown(false);
-        CombatEvents.onPlayerTick(new net.minecraftforge.event.TickEvent.PlayerTickEvent(
-            net.minecraftforge.event.TickEvent.Phase.END, p));
-        h.assertTrue(!p.isUsingItem(), "Standing up lowers the guard");
+        CombatEvents.handleControl(p, ModNetwork.BALL_CHAIN, true);
+        h.assertTrue(!CombatEvents.onLivingAttack(new LivingAttackEvent(p, p.damageSources().mobAttack(attacker), 4)), "A thrown ball never blocks");
+        p.stopUsingItem();
+        p.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TORCH));
+        ball.use(h.getLevel(), p, InteractionHand.MAIN_HAND);
+        h.assertTrue(!p.isUsingItem(), "Spinning needs an empty offhand");
+        h.succeed();
+    }
+
+    /** A fake player's attributes don't follow its held item by themselves. */
+    private static void applyHeld(net.minecraft.world.entity.player.Player p) {
+        p.getAttributes().addTransientAttributeModifiers(p.getMainHandItem().getAttributeModifiers(EquipmentSlot.MAINHAND));
+    }
+
+    @GameTest(template = "empty", templateNamespace = "forge", timeoutTicks = 160)
+    public static void ballThrowsAtOnceAndAgainWhenBack(GameTestHelper h) {
+        var p = player(h, "BallThrows");
+        p.setXRot(-90); // straight up: nothing in the way
+        p.setItemSlot(EquipmentSlot.MAINHAND, weapon(WeaponKind.BALL_AND_CHAIN, WeaponTier.IRON));
+        p.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TORCH));
+        applyHeld(p);
+        CombatEvents.handleControl(p, ModNetwork.BALL_CHAIN, true);
+        double[] thrown = CombatEvents.ballThrow(p);
+        h.assertTrue(thrown != null && thrown[0] == 1 && Math.abs(thrown[1] - 4) < .01 && thrown[2] == 16 && thrown[3] == 16,
+            "One click throws at once, 4 blocks, 16 ticks, an offhand item doesn't slow it: " + java.util.Arrays.toString(thrown));
+        h.assertTrue(!p.isUsingItem(), "A throw is no use action: it does not slow walking");
+        CombatEvents.handleControl(p, ModNetwork.BALL_CHAIN, true);
+        var tick = new net.minecraftforge.event.TickEvent.PlayerTickEvent(net.minecraftforge.event.TickEvent.Phase.END, p);
+        int[] gaps = {0};
+        h.onEachTick(() -> { CombatEvents.onPlayerTick(tick); if (CombatEvents.ballThrow(p) == null) gaps[0]++; });
+        h.runAfterDelay(20, () -> h.assertTrue(gaps[0] == 0 && CombatEvents.ballThrow(p) != null, "A click while it is out throws again without a gap: " + gaps[0]));
+        h.runAfterDelay(40, () -> {
+            h.assertTrue(CombatEvents.ballThrow(p) == null, "Two clicks are two throws");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", templateNamespace = "forge", timeoutTicks = 200)
+    public static void ballSpinChargesTheNextThrow(GameTestHelper h) {
+        var p = player(h, "BallSpin");
+        var ball = weapon(WeaponKind.BALL_AND_CHAIN, WeaponTier.IRON);
+        p.setItemSlot(EquipmentSlot.MAINHAND, ball);
+        applyHeld(p);
+        var target = dummy(h, 2);
+        target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        float full = (float)p.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        int turn = com.nanonaitor.arsenal.combat.ChainWeaponStats.ballSpinTicks(p, ball);
+        h.assertTrue(turn == 31, "Spin speed is attack speed + 0.15: " + turn);
+        ball.use(h.getLevel(), p, InteractionHand.MAIN_HAND);
+        var tick = new net.minecraftforge.event.TickEvent.PlayerTickEvent(net.minecraftforge.event.TickEvent.Phase.END, p);
+        CombatEvents.onPlayerTick(tick);
+        h.assertTrue(CombatEvents.ballSpinCharge(p) == 1, "The first hit comes at once and is charge 1");
+        h.assertTrue(Math.abs(100 - target.getHealth() - full / 2) < .01F, "Spin hits do half damage: " + (100 - target.getHealth()) + " of " + full);
+        h.onEachTick(() -> CombatEvents.onPlayerTick(tick));
+        h.runAfterDelay(turn + 1, () -> h.assertTrue(CombatEvents.ballSpinCharge(p) == 2, "One turn: charge 2"));
+        h.runAfterDelay(turn * 2 + 1, () -> {
+            h.assertTrue(CombatEvents.ballSpinCharge(p) == 3, "Two turns: charge 3");
+            p.stopUsingItem();
+        });
+        h.runAfterDelay(turn * 2 + 6, () -> {
+            p.setXRot(-90);
+            CombatEvents.handleControl(p, ModNetwork.BALL_CHAIN, true);
+            double[] thrown = CombatEvents.ballThrow(p);
+            h.assertTrue(thrown != null && thrown[0] == 3 && thrown[1] > 11.9, "Letting go keeps the charge for a moment: " + java.util.Arrays.toString(thrown));
+            h.assertTrue(CombatEvents.ballSpinCharge(p) == 0, "One throw spends every charge");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", templateNamespace = "forge", timeoutTicks = 200)
+    public static void ballSpinChargeFades(GameTestHelper h) {
+        var p = player(h, "BallFade");
+        p.setXRot(-90);
+        var ball = weapon(WeaponKind.BALL_AND_CHAIN, WeaponTier.IRON);
+        p.setItemSlot(EquipmentSlot.MAINHAND, ball);
+        applyHeld(p);
+        ball.use(h.getLevel(), p, InteractionHand.MAIN_HAND);
+        var tick = new net.minecraftforge.event.TickEvent.PlayerTickEvent(net.minecraftforge.event.TickEvent.Phase.END, p);
+        h.onEachTick(() -> CombatEvents.onPlayerTick(tick));
+        h.runAfterDelay(40, () -> {
+            h.assertTrue(CombatEvents.ballSpinCharge(p) == 2, "Charged");
+            p.stopUsingItem();
+        });
+        h.runAfterDelay(54, () -> {
+            CombatEvents.handleControl(p, ModNetwork.BALL_CHAIN, true);
+            h.assertTrue(CombatEvents.ballThrow(p)[0] == 1, "The charge is gone after 10 ticks");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", templateNamespace = "forge")
+    public static void ballChargesSkipOnlyWithMatchingSet(GameTestHelper h) {
+        var p = player(h, "BallSets");
+        h.assertTrue(TierEffects.nextBallCharge(p, WeaponTier.GOLD, 1) == 2 && TierEffects.nextBallCharge(p, WeaponTier.GOLD, 3) == 3, "Gold charges 1, 2, 3 like the rest");
+        p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.GOLDEN_HELMET));
+        p.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.GOLDEN_CHESTPLATE));
+        p.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.GOLDEN_LEGGINGS));
+        p.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.GOLDEN_BOOTS));
+        h.assertTrue(TierEffects.nextBallCharge(p, WeaponTier.GOLD, 0) == 1 && TierEffects.nextBallCharge(p, WeaponTier.GOLD, 1) == 3, "With the gold set, 1 then 3");
+        h.assertTrue(TierEffects.nextBallCharge(p, WeaponTier.IRON, 1) == 2, "Only its own metal counts");
+        h.succeed();
+    }
+
+    /** A wall sends the ball back sooner, but the next throw still waits its full turn. */
+    @GameTest(template = "empty", templateNamespace = "forge")
+    public static void ballNearWallKeepsItsTurn(GameTestHelper h) {
+        var p = player(h, "BallWall");
+        p.setItemSlot(EquipmentSlot.MAINHAND, weapon(WeaponKind.BALL_AND_CHAIN, WeaponTier.IRON));
+        applyHeld(p);
+        for (int y = 1; y <= 3; y++) for (int x = 0; x <= 2; x++)
+            h.setBlock(new BlockPos(x, y, 2), net.minecraft.world.level.block.Blocks.STONE);
+        CombatEvents.handleControl(p, ModNetwork.BALL_CHAIN, true);
+        double[] thrown = CombatEvents.ballThrow(p);
+        h.assertTrue(thrown[2] < 8 && thrown[3] == 16, "Back sooner, next throw in 16 ticks: " + java.util.Arrays.toString(thrown));
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "forge", timeoutTicks = 120)
+    public static void fullMorningStarChargeDoublesDamage(GameTestHelper h) {
+        var p = player(h, "StarDouble");
+        var star = weapon(WeaponKind.MORNING_STAR, WeaponTier.IRON);
+        p.setItemSlot(EquipmentSlot.MAINHAND, star);
+        applyHeld(p);
+        float full = (float)p.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        var target = dummy(h, 2);
+        var tick = new net.minecraftforge.event.TickEvent.PlayerTickEvent(net.minecraftforge.event.TickEvent.Phase.END, p);
+        // A fake player's attack cooldown doesn't refill by itself.
+        net.minecraftforge.fml.util.ObfuscationReflectionHelper.setPrivateValue(net.minecraft.world.entity.LivingEntity.class, p, 1000, "f_20922_");
+        h.onEachTick(() -> { if (h.getTick() <= 45) { CombatEvents.handleControl(p, ModNetwork.MORNING_STAR, true); CombatEvents.onPlayerTick(tick); } });
+        h.runAfterDelay(46, () -> {
+            CombatEvents.handleControl(p, ModNetwork.MORNING_STAR, false);
+            h.assertTrue(Math.abs(100 - target.getHealth() - full * 2) < .05F, "x2 at full charge: " + (100 - target.getHealth()) + " of " + full);
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", templateNamespace = "forge")
+    public static void weaponMultipliersScaleWholeValues(GameTestHelper h) {
+        var staff = weapon(WeaponKind.BLADE_STAFF, WeaponTier.IRON);
+        var p = player(h, "Multipliers");
+        java.util.function.BiFunction<ItemStack, net.minecraft.world.entity.ai.attributes.Attribute, Double> held = (stack, attribute) ->
+            p.getAttributeBaseValue(attribute) + stack.getAttributeModifiers(EquipmentSlot.MAINHAND).get(attribute).iterator().next().getAmount();
+        double damage = held.apply(staff, Attributes.ATTACK_DAMAGE), speed = held.apply(staff, Attributes.ATTACK_SPEED);
+        h.assertTrue(damage == 6, "Iron Blade Staff damage: " + damage);
+        try {
+            ArsenalConfig.DAMAGE.get("blade_staff").set(1.5D);
+            ArsenalConfig.SPEED.get("blade_staff").set(0.5D);
+            h.assertTrue(Math.abs(held.apply(staff, Attributes.ATTACK_DAMAGE) - damage * 1.5D) < 1e-6, "Damage x1.5");
+            h.assertTrue(Math.abs(held.apply(staff, Attributes.ATTACK_SPEED) - speed * 0.5D) < 1e-6, "Speed x0.5");
+            h.assertTrue(held.apply(weapon(WeaponKind.FLAIL, WeaponTier.IRON), Attributes.ATTACK_DAMAGE) == 5, "Other weapons keep theirs");
+        } finally {
+            ArsenalConfig.DAMAGE.get("blade_staff").set(1.0D);
+            ArsenalConfig.SPEED.get("blade_staff").set(1.0D);
+        }
+        h.assertTrue(held.apply(staff, Attributes.ATTACK_DAMAGE) == damage, "Back to normal");
         h.succeed();
     }
 
@@ -191,18 +340,13 @@ public final class PortedRulesGameTests {
         CombatEvents.handleControl(p, ModNetwork.BALL_CHAIN, true);
         var tick = new net.minecraftforge.event.TickEvent.PlayerTickEvent(net.minecraftforge.event.TickEvent.Phase.END, p);
         CombatEvents.onPlayerTick(tick);
-        // Another item is raised in the off-hand during the attack, as the client's
-        // Defender hand-off does: release the weapon's use action, then raise it.
-        h.assertTrue(p.isUsingItem() && p.getUsedItemHand() == InteractionHand.MAIN_HAND, "The wind-up uses the ball");
-        p.releaseUsingItem();
         p.startUsingItem(InteractionHand.OFF_HAND);
         h.assertTrue(p.isUsingItem() && p.getUsedItemHand() == InteractionHand.OFF_HAND, "Off-hand item raised");
-        CombatEvents.handleControl(p, ModNetwork.BALL_CHAIN, false);
-        h.assertTrue(ball.getOrCreateTag().getBoolean("ArsenalBallThrown"), "The ball is thrown");
+        h.assertTrue(CombatEvents.ballThrow(p) != null, "The ball is thrown");
         h.assertTrue(p.isUsingItem() && p.getUsedItemHand() == InteractionHand.OFF_HAND, "Throwing keeps it raised");
         h.onEachTick(() -> CombatEvents.onPlayerTick(tick));
         h.runAfterDelay(60, () -> {
-            h.assertTrue(!ball.getOrCreateTag().getBoolean("ArsenalBallThrown"), "The throw finished");
+            h.assertTrue(CombatEvents.ballThrow(p) == null, "The throw finished");
             h.assertTrue(p.isUsingItem() && p.getUsedItemHand() == InteractionHand.OFF_HAND,
                 "The end of the throw keeps the raised off-hand item up (using=" + p.isUsingItem()
                     + " hand=" + p.getUsedItemHand() + " item=" + p.getUseItem() + ")");
@@ -288,33 +432,12 @@ public final class PortedRulesGameTests {
         }
         var tick = new net.minecraftforge.event.TickEvent.PlayerTickEvent(net.minecraftforge.event.TickEvent.Phase.END, p);
         CombatEvents.handleControl(p, ModNetwork.BALL_CHAIN, true);
-        CombatEvents.onPlayerTick(tick);
-        CombatEvents.handleControl(p, ModNetwork.BALL_CHAIN, false);
         h.onEachTick(() -> CombatEvents.onPlayerTick(tick));
         h.runAfterDelay(60, () -> {
             h.assertTrue(!foreign.isAlive(), "The thrown ball smashes a projectile in its path");
             h.assertTrue(own.isAlive(), "The wielder's own projectiles are left alone");
             h.succeed();
         });
-    }
-
-    @GameTest(template = "empty", templateNamespace = "forge")
-    public static void windUpGuardsWithEmptyOffhand(GameTestHelper h) {
-        var p = player(h, "WindUpGuard");
-        p.setItemSlot(EquipmentSlot.MAINHAND, weapon(WeaponKind.BALL_AND_CHAIN, WeaponTier.IRON));
-        var attacker = dummy(h, 2);
-        var tick = new net.minecraftforge.event.TickEvent.PlayerTickEvent(net.minecraftforge.event.TickEvent.Phase.END, p);
-        CombatEvents.handleControl(p, ModNetwork.BALL_CHAIN, true);
-        CombatEvents.onPlayerTick(tick);
-        h.assertTrue(CombatEvents.ballWindupGuards(p), "Winding up with an empty offhand guards");
-        h.assertTrue(CombatEvents.onLivingAttack(new LivingAttackEvent(p, p.damageSources().mobAttack(attacker), 4)),
-            "A hit from the front is blocked during the wind-up");
-        var behind = h.spawn(EntityType.ZOMBIE, new BlockPos(1, 1, 0));
-        h.assertTrue(!CombatEvents.onLivingAttack(new LivingAttackEvent(p, p.damageSources().mobAttack(behind), 4)),
-            "A hit from behind is not");
-        p.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TORCH));
-        h.assertTrue(!CombatEvents.ballWindupGuards(p), "An occupied offhand gives no wind-up guard");
-        h.succeed();
     }
 
     private static net.minecraft.world.entity.monster.Zombie zombieAt(GameTestHelper h, int x, int z) {

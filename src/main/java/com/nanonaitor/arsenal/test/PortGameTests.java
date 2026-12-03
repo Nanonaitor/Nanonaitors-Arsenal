@@ -14,29 +14,6 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class PortGameTests {
  @GameTest(template="empty",templateNamespace="forge")
- public static void onlyBallAccelerationRequiresEmptyOffhand(GameTestHelper h){
-  var player=net.minecraftforge.common.util.FakePlayerFactory.get(h.getLevel(),
-   new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(),"ArsenalBallTest"));
-  var ball=new net.minecraft.world.item.ItemStack(ModItems.get(WeaponKind.BALL_AND_CHAIN,WeaponTier.IRON).get());
-  player.setItemSlot(EquipmentSlot.MAINHAND,ball);
-  player.setItemSlot(EquipmentSlot.OFFHAND,new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STICK));
-  com.nanonaitor.arsenal.combat.CombatEvents.handleControl(player,com.nanonaitor.arsenal.network.ModNetwork.BALL_CHAIN,true);
-  h.assertTrue(ball.getOrCreateTag().getBoolean("ArsenalActive"),"Occupied offhand permits normal charge");
-  com.nanonaitor.arsenal.combat.CombatEvents.handleControl(player,com.nanonaitor.arsenal.network.ModNetwork.BALL_WIND_BOOST,true);
-  h.assertTrue(!ball.getOrCreateTag().getBoolean("ArsenalBallBoost"),"Occupied offhand rejects acceleration");
-  player.setItemSlot(EquipmentSlot.OFFHAND,net.minecraft.world.item.ItemStack.EMPTY);
-  com.nanonaitor.arsenal.combat.CombatEvents.handleControl(player,com.nanonaitor.arsenal.network.ModNetwork.BALL_CHAIN,true);
-  h.assertTrue(ball.getOrCreateTag().getBoolean("ArsenalActive"),"Empty offhand permits charge");
-  com.nanonaitor.arsenal.combat.CombatEvents.handleControl(player,com.nanonaitor.arsenal.network.ModNetwork.BALL_WIND_BOOST,true);
-  h.assertTrue(ball.getOrCreateTag().getBoolean("ArsenalBallBoost"),"Empty offhand permits acceleration");
-  player.setItemSlot(EquipmentSlot.OFFHAND,new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STICK));
-  com.nanonaitor.arsenal.combat.CombatEvents.onPlayerTick(new net.minecraftforge.event.TickEvent.PlayerTickEvent(net.minecraftforge.event.TickEvent.Phase.END,player));
-  h.assertTrue(ball.getOrCreateTag().getBoolean("ArsenalActive") && !ball.getOrCreateTag().getBoolean("ArsenalBallBoost"),"Equipping offhand stops acceleration, not charging");
-  com.nanonaitor.arsenal.combat.CombatEvents.handleControl(player,com.nanonaitor.arsenal.network.ModNetwork.BALL_CHAIN,false);
-  h.assertTrue(ball.getOrCreateTag().getBoolean("ArsenalBallThrown"),"Occupied offhand permits throwing");
-  h.succeed();
- }
- @GameTest(template="empty",templateNamespace="forge")
  public static void shieldInputIsExclusive(GameTestHelper h){
   var player=net.minecraftforge.common.util.FakePlayerFactory.get(h.getLevel(),
    new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(),"ArsenalShieldTest"));

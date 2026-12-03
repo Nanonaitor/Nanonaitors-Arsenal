@@ -8,15 +8,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
 public final class VisualEffects {
-    public static void flail(ServerLevel level, ServerPlayer player, WeaponTier tier) {
-        double base = Math.toRadians(player.getYRot());
-        for (int i = 0; i < 32; i++) {
-            double angle = base + Math.PI * 2.0D * i / 32.0D;
-            level.sendParticles(ParticleTypes.SWEEP_ATTACK,
-                player.getX() + Math.cos(angle) * 4.0D, player.getY() + 1.0D,
-                player.getZ() + Math.sin(angle) * 4.0D, 1, 0, 0, 0, 0);
-        }
-    }
     public static void morningStarSweep(ServerLevel level, ServerPlayer player,
             WeaponTier tier, double range, double forwardReach) {
         // A sparse line marks the real lateral hitbox without filling the view.
@@ -37,12 +28,6 @@ public final class VisualEffects {
         level.sendParticles(progress >= 1.0D ? ParticleTypes.ENCHANTED_HIT : ParticleTypes.CRIT,
             point.x, point.y, point.z, progress >= 1.0D ? 4 : 2,
             0.08D, 0.10D, 0.08D, 0.02D);
-    }
-    public static void ballWindup(ServerLevel level, ServerPlayer player, WeaponTier tier, int charge) {
-        Vec3 look = player.getLookAngle();
-        level.sendParticles(ParticleTypes.CRIT, player.getX() + look.x * 1.2D,
-            player.getY() + 1.0D + Math.sin(player.tickCount * 0.5D) * 0.7D,
-            player.getZ() + look.z * 1.2D, 3, 0.08D, 0.08D, 0.08D, 0.02D);
     }
     public static void armorFracture(ServerLevel level, LivingEntity target, int stacks) {
         double y = target.getY() + target.getBbHeight() * 0.55D;

@@ -49,8 +49,11 @@ public final class TierEffects {
   }
   return true;
  }
- public static int maxBallCharges(Player player,WeaponTier tier){return tier==WeaponTier.GOLD || (tier==WeaponTier.SILVER && matchingArmor(player,tier))?2:3;}
- public static int effectiveCharge(Player player,WeaponTier tier,int charge){return maxBallCharges(player,tier)==2 && charge>=2?3:charge;}
+ /** One more turn of the Ball and Chain's spin: charge 1, 2, 3. Gold and Silver skip 2 with their full matching armor. */
+ public static int nextBallCharge(Player player,WeaponTier tier,int current){
+  int next=Math.min(3,current+1);
+  return next==2 && matchingArmor(player,tier)?3:next;
+ }
  public static int weakness(Player player,WeaponTier tier){return matchingArmor(player,tier)?1:tier.weaknessLevel()-1;}
  private static ArsenalWeaponItem weapon(net.minecraft.world.damagesource.DamageSource source){
   return source.getEntity() instanceof Player p && source.getDirectEntity()==p && attackingStack(p).getItem() instanceof ArsenalWeaponItem w?w:null;

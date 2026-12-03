@@ -26,12 +26,18 @@ import java.util.UUID;
 public final class ClientControls {
     private static boolean shieldAttackLatched;
     private static boolean scimitarBashLatched;
-    private static boolean ballWasDown, ballWindBoostWasDown, flailWasDown, morningStarCharging;
+    private static boolean flailWasDown, morningStarCharging;
     private static long lastFlailHeartbeat = Long.MIN_VALUE, lastHeartbeat = Long.MIN_VALUE;
     private static boolean ramLocked;
     private static float lockedYaw, lockedPitch;
-    private static long flailVisualUntil = Long.MIN_VALUE, ballStarted = Long.MIN_VALUE,
-        ballReleaseStarted = Long.MIN_VALUE, nextBallSwing = Long.MIN_VALUE;
+    private static long flailVisualUntil = Long.MIN_VALUE;
+    private static final long NEVER = -1000L;
+    /** Attack was clicked with the Ball and Chain: throw as soon as it can be. */
+    private static boolean ballClicked;
+    /** When the next throw may start, and until when a requested one is still on its way from the server. */
+    private static long ballReady = NEVER, ballAwaitedUntil = NEVER;
+    /** Asking this early lets the server throw without a gap. */
+    private static final int BALL_EARLY_TICKS = 3;
     private static long lastMainClawAttack = Long.MIN_VALUE, lastOffhandClawAttack = Long.MIN_VALUE;
     private static long morningStarStarted = Long.MIN_VALUE, morningStarSwingStarted = Long.MIN_VALUE,
         lastMorningStarHeartbeat = Long.MIN_VALUE;
@@ -42,10 +48,7 @@ public final class ClientControls {
     private static boolean offhandScimitarWasDown, bladeStaffWasDown;
     private static long lastScimitarAttack = Long.MIN_VALUE, lastBulwarkAttack = Long.MIN_VALUE,
         bladeStaffReflectUntil = Long.MIN_VALUE, lastBladeStaffAutoAttack = Long.MIN_VALUE;
-    private static int releasedCharge, ballCharge, ballReleaseDuration = 16;
-    private static double releasedDistance;
-    private static Vec3 releasedDirection = Vec3.ZERO;
-    private static ItemStack activeFlailSprite = ItemStack.EMPTY, activeBallSprite = ItemStack.EMPTY;
+    private static ItemStack activeFlailSprite = ItemStack.EMPTY;
     private static UUID activePlayer;
 
     public static void register() {
@@ -66,6 +69,7 @@ public final class ClientControls {
         modBus.addListener(CustomMaterialClient::registerModels);
         modBus.addListener(CustomMaterialClient::useSharedModels);
         modBus.addListener(CustomMaterialClient::registerColors);
+        ArsenalConfigScreen.register();
         // Register every extensible enum before any humanoid switch table is built.
         WeaponClientExtensions.bootstrap();
         ShieldClientExtensions.bootstrap();
@@ -77,6 +81,13 @@ public final class ClientControls {
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener((InputEvent.InteractionKeyMappingTriggered e) -> { if(interaction(e)) e.setCanceled(true); });
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOW,
             ArsenalSoundVolume::onPlay);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener((InputEvent.MouseButton.Post e) -> {
+            if (e.getAction() == org.lwjgl.glfw.GLFW.GLFW_PRESS && Minecraft.getInstance().options.keyAttack.matchesMouse(e.getButton())) clickBall();
+        });
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener((InputEvent.Key e) -> {
+            if (e.getAction() == org.lwjgl.glfw.GLFW.GLFW_PRESS && Minecraft.getInstance().options.keyAttack.matches(e.getKey(), e.getScanCode())) clickBall();
+        });
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(ClientControls::spinMovement);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(ArsenalClientFx::shake);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(MorningSmashFx::tick);
         // Leaving a server drops its combat settings; the next one sends its own.
@@ -91,18 +102,53 @@ public final class ClientControls {
             net.minecraftforge.client.event.RenderHandEvent.class,ClientWeaponRenderer::renderFirstPerson);
     }
 
+    /** Catches clicks shorter than a tick, and clicks while the ball spins (the game ignores those). */
+    private static void clickBall() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player != null && minecraft.screen == null && isBall(minecraft.player.getMainHandItem())) ballClicked = true;
+    }
+
+    private static boolean isBall(ItemStack stack) {
+        return stack.getItem() instanceof ArsenalWeaponItem weapon && weapon.kind() == WeaponKind.BALL_AND_CHAIN;
+    }
+
+    /** Attack throws the ball; holding it, or clicking while the ball is out, throws again as soon as it is back. */
+    private static void tickBall(LocalPlayer player, boolean attack, long now) {
+        if (ballReady - now > 1000L) ballReady = ballAwaitedUntil = NEVER; // another world's clock
+        if (now < ballAwaitedUntil || !ballClicked && !attack || now < ballReady - BALL_EARLY_TICKS
+            || player.getCooldowns().isOnCooldown(player.getMainHandItem().getItem())) return;
+        ballClicked = false;
+        ModNetwork.send(ModNetwork.BALL_CHAIN, true);
+        ballAwaitedUntil = Math.max(now, ballReady) + 12L;
+    }
+
+    /** The server started this player's throw. */
+    static void ballThrown(long now, int readyTicks) {
+        ballReady = now + readyTicks;
+        ballAwaitedUntil = NEVER;
+    }
+
+    /** The next throw is on its way: keep the ball in view at the hand until it starts. */
+    static boolean awaitingBallThrow(long now) { return now < ballAwaitedUntil; }
+
+    /** Spinning the ball slows walking to 80%: this offsets most of the game's item-use slowdown (20%), applied next. */
+    private static void spinMovement(net.minecraftforge.client.event.MovementInputUpdateEvent event) {
+        if (!com.nanonaitor.arsenal.combat.CombatEvents.holdsBallSpin(event.getEntity()) || event.getEntity().isPassenger()) return;
+        event.getInput().leftImpulse *= 4.0F;
+        event.getInput().forwardImpulse *= 4.0F;
+    }
+
     private static void tick(TickEvent.ClientTickEvent event) {
         ClientSmokeTest.tick();
         com.nanonaitor.arsenal.client.pose.AttackTiming.tick();
         devCapture();
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
-        if (player == null) { activePlayer = null; clearFlailSprite(); clearBallSprite(); ballWasDown = false; flailWasDown = false;
+        if (player == null) { activePlayer = null; clearFlailSprite(); ballClicked = false; ballReady = ballAwaitedUntil = NEVER; flailWasDown = false;
             scimitarBashLatched = false;
             shieldAttackLatched = false;
             if (morningStarCharging) ModNetwork.send(ModNetwork.MORNING_STAR, false);
             ramLocked = false; mainClawWasDown = false; offhandClawWasDown = false;
-            ballWindBoostWasDown = false;
             morningStarCharging = false; menuBulwarkGuard = false;
             offhandScimitarWasDown = false; bladeStaffReflectUntil = Long.MIN_VALUE; return; }
         if (!player.getUUID().equals(activePlayer)) {
@@ -132,14 +178,12 @@ public final class ClientControls {
         boolean defenderFlail = player.getMainHandItem().getItem() instanceof ArsenalWeaponItem held
             && held.kind() == WeaponKind.FLAIL && isDefender(player.getUseItem());
         if ((shieldUsing && !defenderFlail) || shieldAttackLatched) {
-            if (ballWasDown || morningStarCharging || ramLocked || flailWasDown)
+            if (morningStarCharging || ramLocked || flailWasDown)
                 ModNetwork.send(ModNetwork.CANCEL_WEAPON_INPUTS, true);
-            ballWasDown = false; ballWindBoostWasDown = false;
+            ballClicked = false; ballAwaitedUntil = NEVER;
             morningStarCharging = false; ramLocked = false; flailWasDown = false;
             mainClawWasDown = false; offhandClawWasDown = false;
             clearFlailSprite();
-            ballReleaseStarted=Long.MIN_VALUE;
-            clearBallSprite();
             if (attack && shieldUsing && player.getUseItem().getItem() instanceof ArsenalShieldItem) {
                 ArsenalShieldItem shield = (ArsenalShieldItem) player.getUseItem().getItem();
                 ModNetwork.send(shield.shieldType() == ArsenalShieldItem.Type.TARTSY
@@ -152,19 +196,17 @@ public final class ClientControls {
         tickOffhandWeapons(minecraft, player, attack);
         if(!com.nanonaitor.arsenal.compat.LevelRequirements.canUse(player,player.getMainHandItem(),
             attack || minecraft.options.keyUse.isDown())) {
-            if(ballWasDown || flailWasDown || morningStarCharging || ramLocked)ModNetwork.send(ModNetwork.CANCEL_WEAPON_INPUTS,true);
-            ballWasDown=ballWindBoostWasDown=flailWasDown=morningStarCharging=ramLocked=false;
-            ballReleaseStarted=bladeStaffReflectUntil=Long.MIN_VALUE;
-            clearBallSprite();clearFlailSprite();return;
+            if(flailWasDown || morningStarCharging || ramLocked)ModNetwork.send(ModNetwork.CANCEL_WEAPON_INPUTS,true);
+            ballClicked=flailWasDown=morningStarCharging=ramLocked=false;
+            bladeStaffReflectUntil=Long.MIN_VALUE;
+            clearFlailSprite();return;
         }
         if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon)) {
-            if (ballWasDown) ModNetwork.send(ModNetwork.BALL_CHAIN, false);
-            if (ballWindBoostWasDown) ModNetwork.send(ModNetwork.BALL_WIND_BOOST, false);
             if (flailWasDown) ModNetwork.send(ModNetwork.FLAIL, false);
             if (ramLocked) ModNetwork.send(ModNetwork.RAM, false);
             if (morningStarCharging) ModNetwork.send(ModNetwork.MORNING_STAR, false);
-            clearFlailSprite(); clearBallSprite();
-            ballWasDown = false; ballWindBoostWasDown = false; flailWasDown = false; ramLocked = false;
+            clearFlailSprite();
+            ballClicked = false; flailWasDown = false; ramLocked = false;
             mainClawWasDown = false; offhandClawWasDown = false; morningStarCharging = false; return;
         }
         // Blade Staff uses ordinary attack input, not Arsenal auto-swing.
@@ -220,67 +262,8 @@ public final class ClientControls {
                 && active.kind() == WeaponKind.FLAIL) player.stopUsingItem();
         }
         flailWasDown = flailDown;
-        if (weapon.kind() == WeaponKind.BALL_AND_CHAIN) {
-            boolean releasing = within(now, ballReleaseStarted, ballReleaseDuration);
-            // The guard is crouch + use: standing up lowers it.
-            if (!ballWasDown && !releasing && !player.isShiftKeyDown() && player.isUsingItem()
-                && player.getUseItem() == player.getMainHandItem()) player.stopUsingItem();
-            // A raised Defender guards alongside the wind-up instead of blocking it.
-            boolean down = attack && !releasing && (!player.isUsingItem() || ballWasDown
-                || isDefender(player.getUseItem()));
-            boolean windBoost = down && emptyOffhand && minecraft.options.keyUse.isDown();
-            if (windBoost != ballWindBoostWasDown) {
-                ModNetwork.send(ModNetwork.BALL_WIND_BOOST, windBoost);
-                // Keep the spin's progress: the time left to the next turn scales to the new speed.
-                int from = ChainWeaponStats.swingIntervalTicks(player, player.getMainHandItem(), ballWindBoostWasDown);
-                int to = ChainWeaponStats.swingIntervalTicks(player, player.getMainHandItem(), windBoost);
-                if (nextBallSwing != Long.MIN_VALUE && now < nextBallSwing && from > 0)
-                    nextBallSwing = now + Math.max(1L, Math.round((nextBallSwing - now) * to / (double)from));
-                ballWindBoostWasDown = windBoost;
-            }
-            if (down && !ballWasDown) {
-                ballStarted = now;
-                nextBallSwing = now;
-                ballCharge = 0;
-            }
-            if (down && now >= nextBallSwing) {
-                int maxCharges = com.nanonaitor.arsenal.combat.TierEffects.maxBallCharges(player,weapon.tier());
-                ballCharge = Math.min(maxCharges, ballCharge + 1);
-                nextBallSwing = now + ChainWeaponStats.swingIntervalTicks(player,
-                    player.getMainHandItem(), windBoost);
-            }
-            if (down && (lastHeartbeat == Long.MIN_VALUE || now < lastHeartbeat || now - lastHeartbeat >= 2)) {
-                lastHeartbeat = now; ModNetwork.send(ModNetwork.BALL_CHAIN, true);
-            }
-            if (!down && ballWasDown) {
-                int maxCharges = com.nanonaitor.arsenal.combat.TierEffects.maxBallCharges(player,weapon.tier());
-                releasedCharge = Math.max(1, Math.min(maxCharges, ballCharge));
-                int effectiveCharge = com.nanonaitor.arsenal.combat.TierEffects.effectiveCharge(player,weapon.tier(),releasedCharge);
-                Vec3 path = horizontalLongChainPath(player, player.getMainHandItem(),
-                    ChainWeaponStats.ballThrowReach(player, player.getMainHandItem(), effectiveCharge));
-                releasedDirection = path.normalize();
-                // Same rules as the server: the ball stops with its surface at a wall,
-                // and a throw cut short keeps its speed.
-                releasedDistance = com.nanonaitor.arsenal.combat.BallPath.stopDistance(player.level(),
-                    com.nanonaitor.arsenal.combat.BallPath.origin(player), releasedDirection, path.length(),
-                    com.nanonaitor.arsenal.combat.BallPath.crashRadius(releasedCharge));
-                ballReleaseDuration = com.nanonaitor.arsenal.combat.BallPath.throwDuration(
-                    ChainWeaponStats.ballReleaseAnimationTicks(player, player.getMainHandItem()),
-                    releasedDistance, path.length());
-                ballReleaseStarted = now;
-                ModNetwork.send(ModNetwork.BALL_CHAIN, false);
-            }
-            updateBallSprite(player.getMainHandItem(), down
-                || within(now, ballReleaseStarted, ballReleaseDuration));
-            ballWasDown = down;
-        } else if (ballWasDown) {
-            ModNetwork.send(ModNetwork.BALL_CHAIN, false);
-            if (ballWindBoostWasDown) ModNetwork.send(ModNetwork.BALL_WIND_BOOST, false);
-            ballWasDown = false; ballWindBoostWasDown = false; clearBallSprite();
-        } else {
-            if (ballWindBoostWasDown) ModNetwork.send(ModNetwork.BALL_WIND_BOOST, false);
-            ballWindBoostWasDown = false; clearBallSprite();
-        }
+        if (weapon.kind() == WeaponKind.BALL_AND_CHAIN) tickBall(player, attack, now);
+        else ballClicked = false;
         if (weapon.kind() == WeaponKind.BATTERING_RAM) {
             if (ramCrashLock && !minecraft.options.keyUse.isDown()) ramCrashLock = false;
             boolean useDown = minecraft.options.keyUse.isDown();
@@ -384,13 +367,6 @@ public final class ClientControls {
             bladeStaffReflectUntil = player.level().getGameTime() + 20L;
             player.startUsingItem(InteractionHand.MAIN_HAND);
             ModNetwork.send(ModNetwork.BLADE_STAFF_REFLECT, true);
-            event.setSwingHand(false);
-            return true;
-        }
-        if (player != null && minecraft.screen == null && event.isUseItem()
-            && player.getMainHandItem().getItem() instanceof ArsenalWeaponItem ball
-            && ball.kind() == WeaponKind.BALL_AND_CHAIN
-            && (ballWasDown || ballRelease(player.level().getGameTime()))) {
             event.setSwingHand(false);
             return true;
         }
@@ -522,7 +498,8 @@ public final class ClientControls {
         // main hand contains. Dual Scimitars retain their shared guard/alternation.
         boolean offhandOnly = !dual && isScimitar(off) && !com.nanonaitor.arsenal.compat.RLCombatCompat.ownsOffhandStrike(player);
         boolean offhandButton = minecraft.options.keyUse.isDown();
-        boolean request = dual ? attack : offhandOnly && offhandButton && !offhandScimitarWasDown;
+        boolean request = dual ? attack : offhandOnly && offhandButton && !offhandScimitarWasDown
+            && !rightClickBelongsToTarget(minecraft, player);
         // A lone off-hand Scimitar owns its cooldown. It must remain usable
         // immediately before or after an unrelated main-hand attack.
         boolean ready = dual || offhandOnly;
@@ -613,16 +590,6 @@ public final class ClientControls {
         return current * scimitarBase / mainBase;
     }
 
-    /** Long Chain contributes only to horizontal distance, never vertical reach. */
-    private static Vec3 horizontalLongChainPath(LocalPlayer player, ItemStack stack, double configuredDistance) {
-        double bonus = Math.min(configuredDistance - 0.01D,
-            ChainWeaponStats.longChainBonus(player, stack));
-        double baseDistance = Math.max(0.01D, configuredDistance - bonus);
-        Vec3 look = player.getLookAngle().normalize();
-        Vec3 horizontal = new Vec3(look.x, 0.0D, look.z);
-        if (horizontal.lengthSqr() < 0.0001D) return look.scale(baseDistance);
-        return look.scale(baseDistance).add(horizontal.normalize().scale(bonus));
-    }
     private static void tickClawAutoAttacks(Minecraft minecraft, LocalPlayer player,
             ArsenalWeaponItem claws, long now) {
         double speed = Math.max(0.1D, player.getAttributeValue(Attributes.ATTACK_SPEED));
@@ -673,6 +640,18 @@ public final class ClientControls {
 
     /** Use was pressed on something usable: no charge until use is let go. */
     private static boolean ramInteractLock, ramUseWasDown;
+
+    /** Chests, doors, traders, boats and the player's own animals keep their right click; nothing else does. */
+    private static boolean rightClickBelongsToTarget(Minecraft minecraft, LocalPlayer player) {
+        if (!(minecraft.hitResult instanceof EntityHitResult hit)) return aimsAtUsable(minecraft) && !player.isShiftKeyDown();
+        var entity = hit.getEntity();
+        return entity instanceof net.minecraft.world.entity.npc.AbstractVillager
+            || entity instanceof net.minecraft.world.entity.vehicle.Boat
+            || entity instanceof net.minecraft.world.entity.vehicle.AbstractMinecart
+            || entity instanceof net.minecraft.world.entity.decoration.HangingEntity
+            || entity instanceof net.minecraft.world.entity.Saddleable saddle && saddle.isSaddled()
+            || entity instanceof net.minecraft.world.entity.OwnableEntity owned && player.getUUID().equals(owned.getOwnerUUID());
+    }
 
     /** The crosshair is on a block or mob that right-click uses (a block entity, door, bed, villager...). */
     static boolean aimsAtUsable(Minecraft minecraft) {
@@ -730,18 +709,6 @@ public final class ClientControls {
         if (!morningStarSwing(now)) return 0.0F;
         return Math.min(1.0F, (now - morningStarSwingStarted + partial) / 7.0F);
     }
-    public static boolean ballWindup(long now) { return ballWasDown && !within(now, ballReleaseStarted, ballReleaseDuration); }
-    public static boolean ballWindBoost() { return ballWasDown && ballWindBoostWasDown; }
-    public static long ballStarted() { return ballStarted; }
-    public static boolean ballRelease(long now) { return within(now, ballReleaseStarted, ballReleaseDuration); }
-    public static long ballReleaseStarted() { return ballReleaseStarted; }
-    public static int ballReleaseDuration() { return ballReleaseDuration; }
-    public static int releasedCharge() { return releasedCharge; }
-    public static double releasedDistance() { return releasedDistance; }
-    public static Vec3 releasedDirection() { return releasedDirection; }
-    private static boolean within(long now, long started, long duration) {
-        return started != Long.MIN_VALUE && now >= started && now - started < duration;
-    }
     /**
      * The game ignores the use key while a weapon's own use action runs (a Ball
      * and Chain wind-up or throw, a Morning Star charge), so a Defender could not
@@ -777,13 +744,13 @@ public final class ClientControls {
         return id != null && "defenders".equals(id.getNamespace());
     }
     private static void resetForPlayerChange() {
-        clearFlailSprite(); clearBallSprite();
-        ballWasDown = ballWindBoostWasDown = flailWasDown = morningStarCharging = ramLocked = false;
+        clearFlailSprite();
+        ballReady = ballAwaitedUntil = NEVER;
+        ballClicked = flailWasDown = morningStarCharging = ramLocked = false;
         mainClawWasDown = offhandClawWasDown = offhandScimitarWasDown = false;
         shieldAttackLatched = scimitarBashLatched = menuBulwarkGuard = false;
         lastFlailHeartbeat = lastHeartbeat = lastMorningStarHeartbeat = Long.MIN_VALUE;
         lastMainClawAttack = lastOffhandClawAttack = Long.MIN_VALUE;
-        ballStarted = ballReleaseStarted = nextBallSwing = Long.MIN_VALUE;
         bladeStaffReflectUntil = flailVisualUntil = Long.MIN_VALUE;
     }
     private static void updateFlailSprite(ItemStack stack, boolean active) {
@@ -797,18 +764,6 @@ public final class ClientControls {
     private static void clearFlailSprite() {
         if (!activeFlailSprite.isEmpty()) setFlailFlag(activeFlailSprite, false);
         activeFlailSprite = ItemStack.EMPTY;
-    }
-    private static void updateBallSprite(ItemStack stack, boolean active) {
-        if (!active) { clearBallSprite(); return; }
-        if (activeBallSprite != stack) {
-            clearBallSprite();
-            activeBallSprite = stack;
-        }
-        setFlailFlag(stack, true);
-    }
-    private static void clearBallSprite() {
-        if (!activeBallSprite.isEmpty()) setFlailFlag(activeBallSprite, false);
-        activeBallSprite = ItemStack.EMPTY;
     }
     private static void setFlailFlag(ItemStack stack, boolean active) {
         stack.getOrCreateTag().putBoolean("ArsenalActive", active);

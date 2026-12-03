@@ -158,8 +158,9 @@ public final class CombatEvents {
             && shield.shieldType() == ArsenalShieldItem.Type.SUN_WAR
             && otherHandEmpty(player, active) && sunWarBlocks(source)) {
             blocked = true;
-        } else if ((ballGuarding(player) || ballWindupGuards(player)) && directedShieldBlocks(player, source)) {
-            // The crouch guard, and the whole wind-up with an empty offhand.
+        } else if (com.nanonaitor.arsenal.config.ArsenalConfig.BALL_SPIN_BLOCKS.get() && ballSpinning(player)
+            && dealtByAttack(source)) {
+            // The spinning ball stops attacks from any direction.
             blocked = true;
             active = player.getMainHandItem();
         } else if (active.getItem() instanceof ArsenalWeaponItem weapon
@@ -189,7 +190,8 @@ public final class CombatEvents {
                         player.level().broadcastEntityEvent(player, (byte)30);
                     }
                 }
-            } else damage(active, player, 1);
+            } else damage(active, player, active.getItem() instanceof ArsenalWeaponItem ball
+                && ball.kind() == WeaponKind.BALL_AND_CHAIN ? ParityRules.blockWear(event.getAmount()) : 1);
             triggerShieldThorns(player,active,source);
             if (active.getItem() instanceof ArsenalShieldItem shield
                 && shield.shieldType() == ArsenalShieldItem.Type.SUN_WAR) {
@@ -210,20 +212,27 @@ public final class CombatEvents {
         return true;
     }
 
-    /** Ball and Chain guard: crouch + use with an empty offhand, while no attack is playing. */
-    public static boolean ballGuarding(Player player) {
-        return player.isUsingItem() && player.getUseItem() == player.getMainHandItem()
-            && player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon
-            && weapon.kind() == WeaponKind.BALL_AND_CHAIN && player.getOffhandItem().isEmpty()
-            && player.isShiftKeyDown() && !BALLS.containsKey(player.getUUID());
+    /** Use held with the ball in the main hand and the other hand free to hold the chain (both sides). */
+    public static boolean holdsBallSpin(Player player) {
+        return player.isUsingItem() && player.getUsedItemHand() == InteractionHand.MAIN_HAND
+            && player.getOffhandItem().isEmpty() && isBall(player.getUseItem()) && isBall(player.getMainHandItem());
     }
 
-    /** The spinning ball shields the wielder through the whole wind-up (empty offhand only). */
-    public static boolean ballWindupGuards(Player player) {
+    /** Server: the ball is spinning, not out on a throw. A thrown ball never blocks. */
+    public static boolean ballSpinning(Player player) {
         BallState state = BALLS.get(player.getUUID());
-        return state != null && !state.releasing && player.getOffhandItem().isEmpty()
-            && player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon
-            && weapon.kind() == WeaponKind.BALL_AND_CHAIN;
+        return holdsBallSpin(player) && (state == null || state.thrown == null);
+    }
+
+    private static boolean isBall(ItemStack stack) {
+        return stack.getItem() instanceof ArsenalWeaponItem weapon && weapon.kind() == WeaponKind.BALL_AND_CHAIN;
+    }
+
+    /** Damage dealt by something (a mob, player, projectile, explosion or lightning), not by the world or an effect. */
+    private static boolean dealtByAttack(DamageSource source) {
+        return !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && !source.is(DamageTypeTags.IS_FALL)
+            && (source.getEntity() != null || source.getDirectEntity() != null || source.is(DamageTypeTags.IS_PROJECTILE)
+                || source.is(DamageTypeTags.IS_EXPLOSION) || source.is(DamageTypeTags.IS_LIGHTNING));
     }
 
     /** Push strength for a Knockback level on the Ball and Chain guard (0 = none). */
@@ -233,7 +242,7 @@ public final class CombatEvents {
 
     /**
      * Knockback on a Ball and Chain also shoves back a melee attacker whose hit
-     * the guard blocks, without hurting it, like a shield bash with the ball.
+     * the spinning ball blocks, without hurting it, like a shield bash with the ball.
      */
     private static void knockBackMeleeAttacker(Player defender, ItemStack ball, DamageSource source) {
         if (!(source.getEntity() instanceof LivingEntity attacker) || !isDirectMelee(source)) return;
@@ -470,15 +479,14 @@ public final class CombatEvents {
         if (action == ModNetwork.CANCEL_WEAPON_INPUTS) { cancelWeaponInputs(player); return; }
         if(!levelAllowsControl(player,action,active))return;
         boolean defenderAttack = !conventionalShieldOwnsInput(player)
-            && (action == ModNetwork.BALL_CHAIN || action == ModNetwork.BALL_WIND_BOOST
-                || action == ModNetwork.MORNING_STAR || action == ModNetwork.FLAIL);
+            && (action == ModNetwork.BALL_CHAIN || action == ModNetwork.MORNING_STAR || action == ModNetwork.FLAIL);
         if (shieldOwnsInput(player) && !defenderAttack) {
             cancelWeaponInputs(player);
             if (action != ModNetwork.TARTSY_BASH && action != ModNetwork.BULWARK_BASH
                 && action != ModNetwork.BULWARK_MENU_GUARD) return;
         }
         if (action == ModNetwork.FLAIL) flailControl(player, active);
-        else if (action == ModNetwork.BALL_CHAIN) ballControl(player, active);
+        else if (action == ModNetwork.BALL_CHAIN) throwBall(player);
         else if (action == ModNetwork.RAM) ramControl(player, active);
         else if (action == ModNetwork.BULWARK_BASH) bulwarkBash(player);
         else if (action == ModNetwork.CLAW) clawAttack(player);
@@ -487,7 +495,6 @@ public final class CombatEvents {
         else if (action == ModNetwork.BULWARK_ATTACK) bulwarkAttack(player, active);
         else if (action == ModNetwork.BULWARK_MENU_GUARD) bulwarkMenuGuard(player, active);
         else if (action == ModNetwork.SCIMITAR_ATTACK) scimitarAttack(player, active);
-        else if (action == ModNetwork.BALL_WIND_BOOST) ballWindBoost(player, active);
         else if (action == ModNetwork.TARTSY_BASH) tartsyBash(player);
         // Obsolete staff auto-strike packets no longer perform attacks.
         else if (action == ModNetwork.BLADE_STAFF_REFLECT) beginBladeStaffReflection(player);
@@ -532,8 +539,7 @@ public final class CombatEvents {
     }
 
     private static void cancelWeaponInputs(ServerPlayer player) {
-        BallState ball = BALLS.get(player.getUUID());
-        if (ball != null) cancelBall(player);
+        cancelBall(player);
         cancelMorningStar(player);
         ramControl(player, false);
         flailControl(player, false);
@@ -828,7 +834,6 @@ public final class CombatEvents {
             }
         }
         if (conventionalShieldOwnsInput(player)) cancelWeaponInputs(server);
-        stopBallGuardWhenStanding(server);
         updateBall(server);
         updateRam(server);
         updateMorningStar(server);
@@ -1019,14 +1024,6 @@ public final class CombatEvents {
             && used.kind() == kind) player.stopUsingItem();
     }
 
-    /** Ball and Chain guarding is crouch + use: standing up lowers the guard. */
-    private static void stopBallGuardWhenStanding(ServerPlayer player) {
-        if (!player.isShiftKeyDown() && !BALLS.containsKey(player.getUUID()) && player.isUsingItem()
-            && player.getUseItem() == player.getMainHandItem()
-            && player.getUseItem().getItem() instanceof ArsenalWeaponItem ball
-            && ball.kind() == WeaponKind.BALL_AND_CHAIN) player.stopUsingItem();
-    }
-
     private static void cancelMorningStar(ServerPlayer player) {
         MORNING_STARS.remove(player.getUUID());
         if (player.isUsingItem() && player.getUseItem().getItem() instanceof ArsenalWeaponItem weapon
@@ -1045,7 +1042,8 @@ public final class CombatEvents {
         int chargeTicks = morningStarChargeTicks(player.getMainHandItem(),player);
         boolean full = elapsed >= chargeTicks;
         int quarters = morningStarQuarters(elapsed, chargeTicks);
-        float multiplier = 1.0F + quarters * 0.10F;
+        // A full charge doubles the damage; the steps before it add 10% each.
+        float multiplier = full ? 2.0F : 1.0F + quarters * 0.10F;
         ServerLevel level = (ServerLevel)player.level();
         ItemStack stack = player.getMainHandItem();
         DamageSource source = player.damageSources().playerAttack(player);
@@ -1053,7 +1051,8 @@ public final class CombatEvents {
         Vec3 direction = player.getLookAngle().normalize();
         int luna=ModEnchantments.level(player,stack,ModEnchantments.LUNA);
         List<LivingEntity> targets = new ArrayList<>();
-        float scale = multiplier;
+        // Scaled by the attack cooldown at release, so an attack right before costs damage.
+        float scale = multiplier * attackChargeMultiplier(player);
         if (quarters == 0) {
             // A tap is a normal hit on what the player aims at, scaled by the
             // attack cooldown like a vanilla swing (so quick clicks still land).
@@ -1308,7 +1307,6 @@ public final class CombatEvents {
         player.resetAttackStrengthTicker();
         level.playSound(null, player.blockPosition(), hit ? SoundEvents.PLAYER_ATTACK_SWEEP : SoundEvents.PLAYER_ATTACK_NODAMAGE,
             SoundSource.PLAYERS, hit ? 1.0F : 0.65F, 0.82F);
-        VisualEffects.flail(level, player, weapon.tier());
     }
 
     private static boolean isBlockingConventionalShield(Player player) {
@@ -1341,151 +1339,154 @@ public final class CombatEvents {
         stack.getOrCreateTag().putBoolean("ArsenalActive", active);
     }
 
-    private static void ballControl(ServerPlayer player, boolean active) {
-        BallState existing = BALLS.get(player.getUUID());
-        if (existing != null && existing.releasing) return;
-        if (!active) { releaseBall(player); return; }
-        if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon)
-            || weapon.kind() != WeaponKind.BALL_AND_CHAIN) return;
-        BallState state = BALLS.computeIfAbsent(player.getUUID(),
-            id -> new BallState(player.level().getGameTime(), weapon.tier()));
-        state.lastHeartbeat = player.level().getGameTime();
-        setFlailFlag(player.getMainHandItem(), true);
-        player.getMainHandItem().getOrCreateTag().putLong("ArsenalBallStarted",state.started);
-        player.getMainHandItem().getOrCreateTag().putBoolean("ArsenalBallThrown",false);
+    /** How long a spin's charge outlasts letting go of use, so a throw can follow. */
+    private static final int BALL_CHARGE_GRACE = 10;
+
+    private static boolean canWieldBall(ServerPlayer player, ItemStack stack) {
+        return isBall(stack) && player.isAlive() && !player.isSpectator()
+            && com.nanonaitor.arsenal.compat.LevelRequirements.canUse(player, stack, false);
     }
 
-    private static void ballWindBoost(ServerPlayer player, boolean active) {
-        BallState state = BALLS.get(player.getUUID());
-        if (state == null || state.releasing) return;
-        active = active && player.getOffhandItem().isEmpty();
-        state.windBoost = active;
-        player.getMainHandItem().getOrCreateTag().putBoolean("ArsenalBallBoost", active);
-        // Keep the spin's progress: the time left to the next turn scales to the new speed.
+    /** Attack: throw the ball, or have it thrown again the moment it can be. */
+    private static void throwBall(ServerPlayer player) {
+        ItemStack weapon = player.getMainHandItem();
+        if (!canWieldBall(player, weapon)) return;
+        if (player.getCooldowns().isOnCooldown(weapon.getItem())) { cancelBall(player); return; }
+        BallState state = BALLS.computeIfAbsent(player.getUUID(), id -> new BallState());
         long now = player.level().getGameTime();
-        int interval = ChainWeaponStats.swingIntervalTicks(player, player.getMainHandItem(), active);
-        if (state.interval > 0 && interval != state.interval && now < state.nextSwing)
-            state.nextSwing = now + Math.max(1L, Math.round((state.nextSwing - now) * interval / (double)state.interval));
-        state.interval = interval;
+        if (state.last != null && now >= state.last.started && now < state.last.ready) state.queued = true;
+        else launchBall(player, state, weapon);
     }
 
     private static void updateBall(ServerPlayer player) {
         BallState state = BALLS.get(player.getUUID());
-        if (state == null) return;
-        if (state.releasing) { updateBallRelease(player, state); return; }
-        if (conventionalShieldOwnsInput(player)) {
-            cancelBall(player); return;
+        if (state == null) {
+            if (!player.isUsingItem() || !isBall(player.getUseItem())) return;
+            BALLS.put(player.getUUID(), state = new BallState());
         }
-        if (!player.getOffhandItem().isEmpty()) ballWindBoost(player, false);
-        if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon)
-            || weapon.kind() != WeaponKind.BALL_AND_CHAIN || weapon.tier() != state.tier
-            ) {
-            cancelBall(player); return;
-        }
+        ItemStack weapon = player.getMainHandItem();
+        if (isBall(weapon) && player.getCooldowns().isOnCooldown(weapon.getItem())) { cancelBall(player); return; }
+        if (conventionalShieldOwnsInput(player)) { state.thrown = null; state.queued = false; return; }
+        if (updateBallThrow(player, state)) return;
         long now = player.level().getGameTime();
-        if (!player.isUsingItem()) player.startUsingItem(InteractionHand.MAIN_HAND);
-        if (now - state.lastHeartbeat > 3) { releaseBall(player); return; }
-        if (now >= state.nextSwing) {
-            int maxCharges = TierEffects.maxBallCharges(player, weapon.tier());
-            int previousCharge = state.charge;
-            state.interval = ChainWeaponStats.swingIntervalTicks(player, player.getMainHandItem(), state.windBoost);
-            state.nextSwing = now + state.interval;
-            state.charge = Math.min(maxCharges, state.charge + 1);
-            lineAttack(player, ChainWeaponStats.ballWindupReach(player, player.getMainHandItem()), 0.5F,
-                0.3F, false, true, weapon.tier());
-            ((ServerLevel)player.level()).playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
-                SoundSource.PLAYERS, 0.65F, 0.72F);
-            chainRattle(player);
-            if (previousCharge < maxCharges && state.charge == maxCharges) {
-                ((ServerLevel)player.level()).playSound(null, player.blockPosition(), SoundEvents.PLAYER_LEVELUP,
-                    SoundSource.PLAYERS, 0.55F, 1.55F);
-                VisualEffects.ballFullCharge((ServerLevel)player.level(), player);
-            }
+        if (state.queued && (state.last == null || now >= state.last.ready || now < state.last.started)) {
+            state.queued = false;
+            if (canWieldBall(player, weapon)) { launchBall(player, state, weapon); return; }
         }
-        VisualEffects.ballWindup((ServerLevel)player.level(), player, weapon.tier(), state.charge);
+        updateBallSpin(player, state, weapon, now);
     }
 
-    private static void releaseBall(ServerPlayer player) {
-        BallState state = BALLS.get(player.getUUID());
-        if (state == null || state.releasing) return;
-        if (state.charge <= 0 || conventionalShieldOwnsInput(player)) {
-            cancelBall(player); return;
+    private static void updateBallSpin(ServerPlayer player, BallState state, ItemStack weapon, long now) {
+        if (!holdsBallSpin(player) || !canWieldBall(player, weapon)) {
+            state.interval = 0;
+            stopWeaponUse(player, WeaponKind.BALL_AND_CHAIN);
+            return;
         }
-        if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon)
-            || weapon.kind() != WeaponKind.BALL_AND_CHAIN || weapon.tier() != state.tier
-            ) {
-            cancelBall(player); return;
+        if (state.interval == 0 && now - state.lastSpin > BALL_CHARGE_GRACE || state.spun != weapon) state.charge = 0;
+        state.spun = weapon;
+        state.lastSpin = now;
+        int interval = ChainWeaponStats.ballSpinTicks(player, weapon);
+        if (state.interval == 0) {
+            // A new spin hits at once, but tapping use never hits faster than spinning.
+            state.nextSweep = Math.max(now, Math.min(state.nextSweep, now + interval));
+        } else if (interval != state.interval && now < state.nextSweep) {
+            // Sped up or slowed down mid-turn: keep the share of the turn still to go.
+            state.nextSweep = now + Math.max(1L,
+                Math.round((state.nextSweep - now) * interval / (double)state.interval));
         }
-        ServerLevel level = (ServerLevel)player.level();
-        state.releasing = true; state.releaseTick = level.getGameTime();
-        WeaponTier tier = state.tier;
-        int effectiveCharge = TierEffects.effectiveCharge(player, tier, state.charge);
-        double configuredReach = ChainWeaponStats.ballThrowReach(player,
-            player.getMainHandItem(), effectiveCharge);
-        Vec3 requestedPath = horizontalLongChainPath(player, player.getMainHandItem(), configuredReach);
-        state.direction = requestedPath.normalize();
-        double requestedDistance = requestedPath.length();
+        state.interval = interval;
+        if (now < state.nextSweep) return;
+        state.nextSweep = now + interval;
+        WeaponTier tier = ((ArsenalWeaponItem)weapon.getItem()).tier();
+        int previous = state.charge;
+        state.charge = TierEffects.nextBallCharge(player, tier, previous);
+        ServerLevel level = player.serverLevel();
+        spinSweep(player, weapon);
+        level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
+            SoundSource.PLAYERS, 0.65F, 0.72F);
+        chainRattle(player);
+        if (previous < state.charge && state.charge == 3) {
+            level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_LEVELUP,
+                SoundSource.PLAYERS, 0.55F, 1.55F);
+            VisualEffects.ballFullCharge(level, player);
+        }
+    }
+
+    /** Takes the charges built by spinning this weapon; 1 (no bonus) without a fresh spin. */
+    private static int spendSpinCharge(ServerPlayer player, BallState state, ItemStack weapon) {
+        long sinceSpin = player.level().getGameTime() - state.lastSpin;
+        int charge = state.spun == weapon && sinceSpin >= 0 && sinceSpin <= BALL_CHARGE_GRACE
+            ? Math.max(1, state.charge) : 1;
+        state.charge = 0;
+        return charge;
+    }
+
+    /** Reach, damage and impact grow with the charges built by spinning. */
+    private static void launchBall(ServerPlayer player, BallState state, ItemStack weapon) {
+        ServerLevel level = player.serverLevel();
+        BallThrow thrown = new BallThrow(level.getGameTime(), weapon, ((ArsenalWeaponItem)weapon.getItem()).tier(),
+            spendSpinCharge(player, state, weapon));
+        Vec3 path = horizontalLongChainPath(player, weapon,
+            ChainWeaponStats.ballThrowReach(player, weapon, thrown.charge));
+        thrown.direction = path.normalize();
         // The drawn ball stops with its surface at a wall; its centre path starts at the hand.
-        state.distance = BallPath.stopDistance(level, BallPath.origin(player), state.direction,
-            requestedDistance, BallPath.crashRadius(state.charge));
-        state.cutShort = BallPath.cutShort(state.distance, requestedDistance);
+        thrown.distance = BallPath.stopDistance(level, BallPath.origin(player), thrown.direction,
+            path.length(), BallPath.crashRadius(thrown.charge));
+        thrown.cutShort = BallPath.cutShort(thrown.distance, path.length());
+        int fullTicks = ChainWeaponStats.ballReleaseAnimationTicks(player, weapon);
         // A throw cut short by a block keeps its speed instead of slowing down.
-        state.releaseDuration = BallPath.throwDuration(
-            ChainWeaponStats.ballReleaseAnimationTicks(player, player.getMainHandItem()),
-            state.distance, requestedDistance);
-        state.lastBall = BallPath.origin(player);
-        var visual=player.getMainHandItem().getOrCreateTag();
-        visual.putBoolean("ArsenalBallThrown",true);
-        visual.putInt("ArsenalBallCharge",state.charge);
-        visual.putLong("ArsenalBallRelease",state.releaseTick);
-        visual.putInt("ArsenalBallDuration",state.releaseDuration);
-        visual.putDouble("ArsenalBallDistance",state.distance);
-        visual.putDouble("ArsenalBallX",state.direction.x);
-        visual.putDouble("ArsenalBallY",state.direction.y);
-        visual.putDouble("ArsenalBallZ",state.direction.z);
+        thrown.duration = BallPath.throwDuration(fullTicks, thrown.distance, path.length());
+        // A wall brings the ball back sooner, but the next throw still takes its turn.
+        thrown.ready = thrown.started + Math.max(thrown.duration, fullTicks);
+        thrown.lastBall = BallPath.origin(player);
+        state.thrown = state.last = thrown;
+        state.queued = false;
+        ModNetwork.ballThrow(player, thrown.charge, thrown.distance, thrown.direction, thrown.duration,
+            (int)(thrown.ready - thrown.started));
         level.playSound(null, player.blockPosition(), SoundEvents.TRIDENT_THROW,
             SoundSource.PLAYERS, 0.9F, 0.72F);
         chainRattle(player);
     }
 
-    private static void updateBallRelease(ServerPlayer player, BallState state) {
-        if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon)
-            || weapon.kind() != WeaponKind.BALL_AND_CHAIN || weapon.tier() != state.tier
-            ) {
-            cancelBall(player); return;
+    /** True while the ball is out. */
+    private static boolean updateBallThrow(ServerPlayer player, BallState state) {
+        BallThrow thrown = state.thrown;
+        if (thrown == null) return false;
+        if (player.getMainHandItem() != thrown.weapon || !isBall(thrown.weapon) || !player.isAlive()) {
+            state.thrown = null;
+            return false;
         }
-        long age = player.level().getGameTime() - state.releaseTick;
-        double progress = Math.min(1.0D, age / (double)Math.max(1, state.releaseDuration));
+        long age = player.level().getGameTime() - thrown.started;
+        double progress = Math.min(1.0D, age / (double)Math.max(1, thrown.duration));
         // Hits follow the ball as drawn: each tick checks only the stretch the
         // ball travelled this tick, outbound first, then on the way back.
-        Vec3 ball = BallPath.origin(player).add(state.direction.scale(BallPath.travel(state.distance, progress)));
-        hitAlongPath(player, state, state.lastBall, ball, age * 2L > state.releaseDuration);
-        smashProjectiles(player, state.lastBall, ball);
-        state.lastBall = ball;
-        if (age * 2L >= state.releaseDuration && !state.returned) {
-            state.returned = true;
-            if (state.cutShort) crashFeedback(player, state);
-            ((ServerLevel)player.level()).playSound(null, player.blockPosition(), SoundEvents.TRIDENT_RETURN,
+        Vec3 ball = BallPath.origin(player).add(thrown.direction.scale(BallPath.travel(thrown.distance, progress)));
+        hitAlongPath(player, thrown, thrown.lastBall, ball, age * 2L > thrown.duration);
+        smashProjectiles(player, thrown.lastBall, ball);
+        thrown.lastBall = ball;
+        if (age * 2L >= thrown.duration && !thrown.returned) {
+            thrown.returned = true;
+            if (thrown.cutShort) crashFeedback(player, thrown);
+            player.level().playSound(null, player.blockPosition(), SoundEvents.TRIDENT_RETURN,
                 SoundSource.PLAYERS, 0.9F, 0.78F);
         }
-        if (age >= state.releaseDuration) {
-            BALLS.remove(player.getUUID());
-            setFlailFlag(player.getMainHandItem(), false);
-            stopWeaponUse(player, WeaponKind.BALL_AND_CHAIN);
-            player.getMainHandItem().getOrCreateTag().putBoolean("ArsenalBallThrown",false);
+        if (age >= thrown.duration || age < 0) {
+            state.thrown = null;
+            return false;
         }
-        else VisualEffects.ballRelease((ServerLevel)player.level(), ball);
+        VisualEffects.ballRelease(player.serverLevel(), ball);
+        return true;
     }
 
     /** Damages targets the ball touches between two of its tick positions, once per direction. */
-    private static void hitAlongPath(ServerPlayer player, BallState state, Vec3 from, Vec3 to, boolean returning) {
+    private static void hitAlongPath(ServerPlayer player, BallThrow state, Vec3 from, Vec3 to, boolean returning) {
         ServerLevel level = (ServerLevel)player.level();
         Set<Integer> already = returning ? state.hitReturning : state.hitOutbound;
         double radius = BallPath.hitRadius(state.charge);
         WeaponTier tier = state.tier;
-        boolean full = state.charge >= TierEffects.maxBallCharges(player, tier);
-        float multiplier = ballDamageMultiplier(player, tier, state.charge);
-        float knockback = ballKnockback(tier, state.charge);
+        boolean full = state.charge >= 3;
+        float multiplier = ParityRules.ballMultiplier(state.charge);
+        float knockback = 0.75F + state.charge * 0.55F;
         Vec3 push = returning ? state.direction.scale(-1.0D) : state.direction;
         ItemStack weapon = player.getMainHandItem();
         DamageSource source = player.damageSources().playerAttack(player);
@@ -1522,7 +1523,7 @@ public final class CombatEvents {
     }
 
     /** The ball hits a block: heavy thud, a louder chain clash, and a burst of dust and sparks. */
-    private static void crashFeedback(ServerPlayer player, BallState state) {
+    private static void crashFeedback(ServerPlayer player, BallThrow state) {
         ServerLevel level = (ServerLevel)player.level();
         Vec3 at = BallPath.origin(player).add(state.direction.scale(state.distance));
         BlockPos pos = BlockPos.containing(at);
@@ -1609,36 +1610,27 @@ public final class CombatEvents {
     }
 
     private static void cancelBall(ServerPlayer player) {
-        BALLS.remove(player.getUUID());
-        if (player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon
-            && weapon.kind() == WeaponKind.BALL_AND_CHAIN) setFlailFlag(player.getMainHandItem(), false);
-        if (player.isUsingItem() && player.getUseItem().getItem() instanceof ArsenalWeaponItem weapon
-            && weapon.kind() == WeaponKind.BALL_AND_CHAIN) player.stopUsingItem();
+        BallState state = BALLS.get(player.getUUID());
+        if (state != null) {
+            state.thrown = null;
+            state.queued = false;
+            state.charge = 0;
+        }
+        stopWeaponUse(player, WeaponKind.BALL_AND_CHAIN);
     }
 
-    private static AttackImpact lineAttack(ServerPlayer player, double distance, float multiplier,
-            float knockback, boolean fracture, boolean applyEnchantments, WeaponTier tier) {
-        Vec3 path = horizontalLongChainPath(player, player.getMainHandItem(), distance);
-        return lineAttackAlong(player, path.normalize(), path.length(), multiplier,
-            knockback, fracture, applyEnchantments, tier);
-    }
-
-    private static AttackImpact lineAttackAlong(ServerPlayer player, Vec3 requestedDirection,
-            double distance, float multiplier, float knockback, boolean fracture,
-            boolean applyEnchantments, WeaponTier tier) {
-        ServerLevel level = (ServerLevel) player.level();
-        Vec3 start = player.getEyePosition().add(0, -0.55D, 0);
-        Vec3 direction = requestedDirection.normalize();
-        Vec3 end = start.add(direction.scale(BallPath.stopDistance(level, start, direction, distance,
-            BallPath.crashRadius(1))));
-        AABB box = new AABB(start, end).inflate(0.75D, 1.0D, 0.75D);
-        float attributeDamage = (float)player.getAttributeValue(Attributes.ATTACK_DAMAGE);
-        float base = attributeDamage * multiplier;
-        ItemStack weapon = player.getMainHandItem();
+    /** One turn of the spinning ball: half damage to everything in front, level with the wielder. */
+    private static void spinSweep(ServerPlayer player, ItemStack weapon) {
+        ServerLevel level = player.serverLevel();
+        Vec3 start = player.position().add(0.0D, player.getBbHeight() * 0.5D, 0.0D);
+        Vec3 direction = Vec3.directionFromRotation(0.0F, player.getYRot());
+        Vec3 end = start.add(direction.scale(BallPath.stopDistance(level, start, direction,
+            ChainWeaponStats.ballSpinReach(player, weapon), BallPath.crashRadius(1))));
+        AABB box = new AABB(start, end).inflate(0.7D, 1.0D, 0.7D);
+        float base = (float)player.getAttributeValue(Attributes.ATTACK_DAMAGE) * 0.5F;
         DamageSource source = player.damageSources().playerAttack(player);
-        Vec3 firstHit = null;
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, box, target -> validTarget(player, target))) {
-            AABB targetBox = target.getBoundingBox().inflate(0.85D, 1.0D, 0.85D);
+            AABB targetBox = target.getBoundingBox().inflate(0.7D, 1.0D, 0.7D);
             if (!targetBox.contains(start) && !targetBox.contains(end)
                 && targetBox.clip(start, end).isEmpty()) continue;
             // The ball must reach the target without passing through a block.
@@ -1646,26 +1638,14 @@ public final class CombatEvents {
             if (!clearLine(level, nearestOnSegment(start, end, center), center, player)) continue;
             float crit = beginHit(player, target);
             if (crit < 0.0F) continue;
-            BallState flight = BALLS.get(player.getUUID());
-            boolean thrown = flight != null && flight.releasing;
-            if (thrown) target.invulnerableTime = 0;
-            float damage = applyEnchantments
-                ? EnchantmentBridge.modifyDamage(level, weapon, target, source, base)
-                : base;
-            float finalKnockback = applyEnchantments
-                ? EnchantmentBridge.modifyKnockback(level, weapon, target, source, knockback)
-                : knockback;
-            if (thrown && flight.charge >= TierEffects.maxBallCharges(player, tier))
-                damage = compensateForArmor(target, damage, tier.armorPiercePercent() / 100.0F);
-            if (target.hurt(source, damage * crit)) {
-                if (firstHit == null) firstHit = target.getBoundingBox().getCenter();
-                target.knockback(finalKnockback, -direction.x, -direction.z);
-                if (applyEnchantments) EnchantmentBridge.doPostAttackEffectsWithItemSource(level, target, source, weapon);
-                player.getMainHandItem().hurtAndBreak(1, player, e -> e.broadcastBreakEvent(EquipmentSlot.MAINHAND));
-                if (fracture) fractureArmor(target, tier);
-            }
+            float damage = EnchantmentBridge.modifyDamage(level, weapon, target, source, base);
+            if (!target.hurt(source, damage * crit)) continue;
+            target.knockback(EnchantmentBridge.modifyKnockback(level, weapon, target, source, 0.3F),
+                -direction.x, -direction.z);
+            EnchantmentBridge.doPostAttackEffectsWithItemSource(level, target, source, weapon);
+            weapon.hurtAndBreak(1, player, e -> e.broadcastBreakEvent(EquipmentSlot.MAINHAND));
+            if (weapon.isEmpty()) return;
         }
-        return new AttackImpact(firstHit);
     }
 
     public static float compensateForArmor(LivingEntity target, float damage, float piercing) {
@@ -1793,6 +1773,7 @@ public final class CombatEvents {
     /** @return how many blocks broke this tick */
     private static int breakRamBlocks(ServerPlayer player, WeaponTier tier, Vec3 forward) {
         int broken = 0;
+        if (!com.nanonaitor.arsenal.config.ArsenalConfig.RAM_BREAK_BLOCKS.get()) return broken;
         ServerLevel level = (ServerLevel) player.level();
         Vec3 right = new Vec3(-forward.z, 0, forward.x), center = player.position().add(forward.scale(1.25D));
         Set<BlockPos> positions = new HashSet<>();
@@ -1881,9 +1862,7 @@ public final class CombatEvents {
         if (speed == null) return;
         ItemStack bulwark = equippedShield(player, ArsenalShieldItem.Type.SUN_WAR);
         boolean penalizedBulwark = !bulwark.isEmpty() && !otherHandEmpty(player, bulwark);
-        boolean penalizedBladeStaff = player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon
-            && weapon.kind() == WeaponKind.BLADE_STAFF && !player.getOffhandItem().isEmpty();
-        if (!penalizedBulwark && !penalizedBladeStaff) {
+        if (!penalizedBulwark) {
             speed.removeModifier(OCCUPIED_HAND_ATTACK_SLOW);
             return;
         }
@@ -1913,24 +1892,10 @@ public final class CombatEvents {
             && weapon.kind() == WeaponKind.SCIMITAR) setFlailFlag(offhand, guard);
     }
 
-    private static int maxBallCharges(WeaponTier tier) { return tier == WeaponTier.GOLD ? 2 : 3; }
-
-    /** Gold skips the middle power stage: its second revolution is a full charge. */
-    private static int effectiveBallCharge(WeaponTier tier, int charge) {
-        return tier == WeaponTier.GOLD && charge >= 2 ? 3 : charge;
-    }
-
     /** Matches Minecraft's normal melee cooldown curve: 20% at empty, 100% at full. */
     private static float attackChargeMultiplier(Player player) {
         float charge = player.getAttackStrengthScale(0.5F);
         return 0.2F + charge * charge * 0.8F;
-    }
-
-    private static float ballDamageMultiplier(Player player, WeaponTier tier, int charge) {
-        return ParityRules.ballMultiplier(TierEffects.effectiveCharge(player, tier, charge));
-    }
-    private static float ballKnockback(WeaponTier tier, int charge) {
-        return tier == WeaponTier.GOLD ? 2.40F * charge / 2.0F : 0.75F + charge * 0.55F;
     }
 
     private static void pairClaws(Player player) {
@@ -2071,16 +2036,35 @@ public final class CombatEvents {
             e -> e.broadcastBreakEvent(owner.getOffhandItem() == stack ? EquipmentSlot.OFFHAND : EquipmentSlot.MAINHAND));
     }
 
-    public static final class BallState {
-        final WeaponTier tier;
-        long started, lastHeartbeat, nextSwing, releaseTick; int charge, releaseDuration = 16;
-        boolean releasing, returned, windBoost, cutShort, shook; int interval; double distance; Vec3 direction, lastBall;
-        final Set<Integer> hitOutbound = new HashSet<>(), hitReturning = new HashSet<>();
-        BallState(long tick, WeaponTier tier) { started = lastHeartbeat = nextSwing = tick; this.tier = tier; }
-        public int charge() { return charge; }
-        public double distance() { return distance; }
+    /** A player's Ball and Chain: the spin and its charges, and the current and latest throw. */
+    private static final class BallState {
+        ItemStack spun = ItemStack.EMPTY;
+        int charge, interval;
+        long nextSweep = Long.MIN_VALUE / 2, lastSpin = Long.MIN_VALUE / 2;
+        /** The throw that is out now, and the latest one: it says when the next may start. */
+        BallThrow thrown, last;
+        boolean queued;
     }
-    private record AttackImpact(Vec3 position) {}
+    private static final class BallThrow {
+        final long started; final ItemStack weapon; final WeaponTier tier; final int charge;
+        long ready; int duration; double distance; Vec3 direction, lastBall;
+        boolean returned, cutShort, shook;
+        final Set<Integer> hitOutbound = new HashSet<>(), hitReturning = new HashSet<>();
+        BallThrow(long started, ItemStack weapon, WeaponTier tier, int charge) {
+            this.started = started; this.weapon = weapon; this.tier = tier; this.charge = charge;
+        }
+    }
+    /** Charges built by the current spin (0-3). */
+    public static int ballSpinCharge(Player player) {
+        BallState state = BALLS.get(player.getUUID());
+        return state == null ? 0 : state.charge;
+    }
+    /** The throw that is out: {charge, blocks it travels, ticks it takes, ticks until the next}; null when none is. */
+    public static double[] ballThrow(Player player) {
+        BallState state = BALLS.get(player.getUUID());
+        BallThrow t = state == null ? null : state.thrown;
+        return t == null ? null : new double[] {t.charge, t.distance, t.duration, t.ready - t.started};
+    }
     private static final class RamState {
         final float yaw, pitch, damageMultiplier; long lastHeartbeat, startTick, lastImpact = Long.MIN_VALUE / 2;
         final Set<Integer> hit = new HashSet<>();

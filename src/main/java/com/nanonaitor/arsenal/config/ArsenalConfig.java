@@ -20,6 +20,9 @@ public final class ArsenalConfig {
     public static final ForgeConfigSpec.IntValue SCIMITAR_COUNTER_SECONDS;
     public static final java.util.Map<String,ForgeConfigSpec.BooleanValue> WEAPONS=new java.util.LinkedHashMap<>(), ENCHANTMENTS=new java.util.LinkedHashMap<>();
     public static final java.util.Map<String,ForgeConfigSpec.ConfigValue<java.util.List<? extends String>>> EFFECTS=new java.util.LinkedHashMap<>();
+    /** Per weapon id: multipliers on its own damage and attack speed. */
+    public static final java.util.Map<String,ForgeConfigSpec.DoubleValue> DAMAGE=new java.util.LinkedHashMap<>(), SPEED=new java.util.LinkedHashMap<>();
+    public static final ForgeConfigSpec.BooleanValue BALL_SPIN_BLOCKS, RAM_BREAK_BLOCKS;
     public static final ForgeConfigSpec SPEC;
 
     private static final java.util.Map<String,String> ENCHANT_INFO=java.util.Map.of(
@@ -45,7 +48,7 @@ public final class ArsenalConfig {
         BUILDER.pop();
         BUILDER.push("morningStar");
         MORNING_STAR_CHARGE_SECONDS = BUILDER.comment(
-            "Seconds required for a Morning Star to reach full charge. Each quarter of charge adds 10% damage and widens the smash's blast.")
+            "Seconds required for a Morning Star to reach full charge, which doubles its damage. Each quarter before that adds 10% damage; every quarter widens the smash's blast.")
             .defineInRange("fullChargeSeconds", 2.0D, 0.25D, 60.0D);
         MORNING_STAR_AIMED_SMASH = BUILDER.comment(
             "True: a charged smash lands where you look (on a foe, the ground or a wall) with a round blast.",
@@ -63,6 +66,19 @@ public final class ArsenalConfig {
         BUILDER.push("weapons");
         for(String id:new String[]{"morning_star","scimitar","blade_staff","claws","flail","battering_ram","ball_and_chain","sun_war_bulwark","tartsy_shield"})
             WEAPONS.put(id,BUILDER.comment("False disables crafting only; existing items remain usable.").define(id,true));
+        String[] multiplied={"morning_star","scimitar","blade_staff","claws","flail","battering_ram","ball_and_chain"};
+        BUILDER.push("damageMultiplier");
+        for(String id:multiplied)DAMAGE.put(id,BUILDER.comment("Multiplies this weapon's attack damage. Re-equip the weapon after changing it.").defineInRange(id,1D,0.1D,10D));
+        BUILDER.pop();
+        BUILDER.push("attackSpeedMultiplier");
+        for(String id:multiplied)SPEED.put(id,BUILDER.comment("Multiplies this weapon's attack speed. Re-equip the weapon after changing it.").defineInRange(id,1D,0.1D,5D));
+        BUILDER.pop();
+        BUILDER.pop();
+        BUILDER.push("ballAndChain");
+        BALL_SPIN_BLOCKS=BUILDER.comment("The spinning Ball and Chain blocks attacks from every direction. False: spinning only charges the next throw.").define("spinBlocks",true);
+        BUILDER.pop();
+        BUILDER.push("batteringRam");
+        RAM_BREAK_BLOCKS=BUILDER.comment("A charging Battering Ram breaks blocks in its way. False: it only hits mobs and players.").define("breakBlocks",true);
         BUILDER.pop();
         BUILDER.push("worldEquipment");
         LOOT_INTEGRATION=BUILDER.comment("Let plain swords and axes rolled by loot tables (chests and other loot) become a same-tier Arsenal weapon. Named, lore, attribute or otherwise customized loot items are never replaced.").define("lootIntegration",true);
@@ -72,8 +88,8 @@ public final class ArsenalConfig {
         BUILDER.pop();
         BUILDER.push("reach");
         FLAIL_REACH=BUILDER.comment("Blocks the Flail's spinning head reaches while swung.").defineInRange("flail",4D,0.5D,32D);
-        BALL_WINDUP_REACH=BUILDER.comment("Blocks the Ball and Chain hits while it spins around you (wind-up).").defineInRange("ballWindup",3D,0.5D,32D);
-        BALL_THROW_REACH=BUILDER.comment("Blocks a Ball and Chain throw travels per full spin of charge; more spins throw farther.").defineInRange("ballThrowPerCharge",4D,0.5D,32D);
+        BALL_WINDUP_REACH=BUILDER.comment("Blocks the Ball and Chain hits while you spin it.").defineInRange("ballWindup",3D,0.5D,32D);
+        BALL_THROW_REACH=BUILDER.comment("Blocks a Ball and Chain throw travels per spin charge (1 to 3); a throw without spinning counts as 1.").defineInRange("ballThrowPerCharge",4D,0.5D,32D);
         BUILDER.pop();
         BUILDER.push("compatibility");
         SHIELD_ENCHANTMENTS=BUILDER.comment("Let the Sun War Bulwark and Tartsy Shield take shield enchantments from other mods.").define("allowShieldEnchantments",true);

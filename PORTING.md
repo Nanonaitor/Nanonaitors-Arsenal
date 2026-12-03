@@ -50,3 +50,16 @@ never edits loot tables. Also ported: furnace recycling for the Silver, Bronze, 
 Umbrium tiers and the Blade Staff (`nanonaitors_arsenal:tag_smelting` takes a tag result,
 as 1.12.2 used the ore dictionary), the JEI hiding rules (`compat/jei`), and Talents as a
 second level-requirement backend.
+
+## 0.1.13: 1.12.2 2.0.34 to 2.0.37
+
+Ported: the new Ball and Chain controls, the Morning Star's doubled full charge, the Blade
+Staff and Flail changes, weapon multipliers, `batteringRam.breakBlocks`, and a config menu
+(`client/ArsenalConfigScreen`; Forge 1.20.1 makes none by itself). Also two older gaps:
+`animations.moBendsPoses`, and a lone off-hand Scimitar no longer slashes when Use opens a
+chest, trades or boards a boat.
+
+Left in 1.12.2 only: race affinities, SetBonus, Reskillable, Quality Tools
+and Socketed (those integrations target 1.12.2 mods; Just Leveling and
+Talents cover level requirements here), the old effects that need the original Scape and
+Run: Parasites, and Arsenal's own iron chain block (1.20.1 has a vanilla chain).
