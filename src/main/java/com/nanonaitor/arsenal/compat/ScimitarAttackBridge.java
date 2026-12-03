@@ -40,7 +40,7 @@ public final class ScimitarAttackBridge {
                 offhandDamage=null;
             }
             initialized=true;
-        } catch (ReflectiveOperationException | LinkageError ex) {
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ex) {
             // Fall back to the vanilla attack path rather than crashing every tick.
             attack=null;clear=null;add=null;offhandDamage=null;initialized=true;
             CompatLog.warnOnce("rlcombat-attack","RLCombat's attack API is not the expected one; scimitars use vanilla attacks.",ex);
@@ -57,7 +57,7 @@ public final class ScimitarAttackBridge {
                 player.getAttributeMap().removeAttributeModifiers(from.getAttributeModifiers(EntityEquipmentSlot.MAINHAND));
                 player.getAttributeMap().applyAttributeModifiers(to.getAttributeModifiers(EntityEquipmentSlot.MAINHAND));
             }
-        } catch (ReflectiveOperationException ex) {
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ex) {
             clear=null;add=null;
             CompatLog.warnOnce("rlcombat-modifiers","RLCombat's attribute exchange failed; using vanilla attribute swaps.",ex);
         }
@@ -83,7 +83,7 @@ public final class ScimitarAttackBridge {
             if(state==null)return 1.0F;
             int ticks=((Number)state.getClass().getMethod("getTicksSinceLastSwing").invoke(state)).intValue();
             return net.minecraft.util.math.MathHelper.clamp((float)((ticks+0.5D)/cooldown(player,true)),0.0F,1.0F);
-        } catch(ReflectiveOperationException | ClassCastException ex) {
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ex) {
             CompatLog.warnOnce("rlcombat-charge","Unable to read RLCombat's offhand charge.",ex);
             return player.getCooledAttackStrength(0.5F);
         }
@@ -112,13 +112,13 @@ public final class ScimitarAttackBridge {
             Object packet=(offhand?offPacket:mainPacket).newInstance(targetId,
                 player.motionX,player.motionY,player.motionZ);
             ((SimpleNetworkWrapper)packetChannel.get(null)).sendToServer((IMessage)packet);
-        } catch(ReflectiveOperationException | ClassCastException ex) {
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ex) {
             CompatLog.warnOnce("rlcombat-packet","Unable to send RLCombat's native scimitar attack.",ex);
             return false;
         }
         // The packet is already sent; a failure here must not report a second attack.
         try { consumeClientCooldown(player,offhand); }
-        catch(ReflectiveOperationException ex) {
+        catch (ReflectiveOperationException | LinkageError | RuntimeException ex) {
             CompatLog.warnOnce("rlcombat-cooldown","Unable to reset RLCombat's client cooldown.",ex);
         }
         return true;
@@ -161,7 +161,7 @@ public final class ScimitarAttackBridge {
                 offhandCooldownTicks.setAccessible(true);
             }
             offhandCooldownTicks.setInt(state,readyTicks);
-        } catch(ReflectiveOperationException | RuntimeException ex) {
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ex) {
             CompatLog.warnOnce("rlcombat-schedule","Unable to prepare a full-strength scheduled scimitar strike.",ex);
         }
     }
@@ -244,7 +244,7 @@ public final class ScimitarAttackBridge {
                 .getAttributeValue();
         try {
             return ((Number)offhandDamage.invoke(null,player)).doubleValue();
-        } catch(ReflectiveOperationException | ClassCastException ex) {
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ex) {
             CompatLog.warnOnce("rlcombat-offhand-damage","Unable to calculate RLCombat offhand bash damage.",ex);
             return player.getEntityAttribute(net.minecraft.entity.SharedMonsterAttributes.ATTACK_DAMAGE)
                 .getAttributeValue();
@@ -272,7 +272,7 @@ public final class ScimitarAttackBridge {
                     hand.setBoolean(null,true);
                     net.minecraft.enchantment.EnchantmentHelper.applyArthropodEnchantments(player,target);
                 } finally {hand.setBoolean(null,previousHand);strength.setFloat(null,previousStrength);}
-            } catch(ReflectiveOperationException ex) {
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException ex) {
                 CompatLog.warnOnce("rlcombat-bash-enchant","Unable to resolve RLCombat's bash enchantment context.",ex);
                 net.minecraft.enchantment.EnchantmentHelper.applyArthropodEnchantments(player,target);
             }
@@ -290,7 +290,7 @@ public final class ScimitarAttackBridge {
             Class<?> handler=Class.forName("bettercombat.mod.compat.EnchantCompatHandler");
             handler.getField("arthropodFromOffhand");handler.getField("arthropodCooledStrength");
             return true;
-        } catch(ClassNotFoundException | NoSuchFieldException legacyVersion) { return false; }
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException legacyVersion) { return false; }
     }
 
     public static double reach(EntityPlayer player, boolean offhand) {

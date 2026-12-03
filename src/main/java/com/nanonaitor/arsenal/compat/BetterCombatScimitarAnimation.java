@@ -26,7 +26,7 @@ public final class BetterCombatScimitarAnimation {
             resetMain=handlers.getMethod("resetMainhandAnimationCooldown",float.class);
             resetOff=handlers.getMethod("resetOffhandAnimationCooldown",float.class);
             available=true;
-        } catch(ReflectiveOperationException ignored) { available=false; }
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) { available=false; }
     }
 
     public static void play(EntityPlayerSP player,boolean offhand) {
@@ -38,7 +38,7 @@ public final class BetterCombatScimitarAnimation {
             (offhand?resetOff:resetMain).invoke(null,cooldown);
             Object hand=(offhand?offHand:mainHand).get(null);
             hand.getClass().getMethod("initiateAnimation").invoke(hand);
-        } catch(ReflectiveOperationException ex) { available=false; }
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ex) { available=false; }
     }
 
     /** RLCombat observes canceled mouse events, so remove its false main-hand sweep on offhand turns. */
@@ -51,7 +51,7 @@ public final class BetterCombatScimitarAnimation {
             set(hand,"swingProgressInt",0);
             set(hand,"swingProgressFloat",0.0F);
             set(hand,"prevSwingProgressFloat",0.0F);
-        } catch(ReflectiveOperationException ex) { available=false; }
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ex) { available=false; }
     }
 
     private static void set(Object target,String name,Object value) throws ReflectiveOperationException {

@@ -37,15 +37,22 @@ public final class ModRecipes {
         WeaponTier[] base = {WeaponTier.SILVER, WeaponTier.BRONZE, WeaponTier.STEEL,
             WeaponTier.UMBRIUM, WeaponTier.DRAGONBONE, WeaponTier.DESERT_MYRMEX,
             WeaponTier.JUNGLE_MYRMEX};
-        for (WeaponTier tier : base) registerFamily(registry, tier, false);
-        registerFamily(registry, WeaponTier.DESERT_VENOM, true);
-        registerFamily(registry, WeaponTier.JUNGLE_VENOM, true);
-        registerLiving(registry);
+        // Each other-mod material on its own: one that is missing pieces only loses its own recipes.
+        for (WeaponTier tier : base) optional(tier, () -> registerFamily(registry, tier, false));
+        optional(WeaponTier.DESERT_VENOM, () -> registerFamily(registry, WeaponTier.DESERT_VENOM, true));
+        optional(WeaponTier.JUNGLE_VENOM, () -> registerFamily(registry, WeaponTier.JUNGLE_VENOM, true));
+        optional(WeaponTier.LIVING, () -> registerLiving(registry));
         if (!ArsenalCompatManager.hasDragonForge()) {
-            upgrades(registry, WeaponTier.FLAMED_DRAGONBONE, "iceandfire:fire_dragon_blood");
-            upgrades(registry, WeaponTier.ICED_DRAGONBONE, "iceandfire:ice_dragon_blood");
-            upgrades(registry, WeaponTier.ELECTRIC_DRAGONBONE, "iceandfire:lightning_dragon_blood");
+            optional(WeaponTier.DRAGONBONE, () -> {
+                upgrades(registry, WeaponTier.FLAMED_DRAGONBONE, "iceandfire:fire_dragon_blood");
+                upgrades(registry, WeaponTier.ICED_DRAGONBONE, "iceandfire:ice_dragon_blood");
+                upgrades(registry, WeaponTier.ELECTRIC_DRAGONBONE, "iceandfire:lightning_dragon_blood");
+            });
         }
+    }
+
+    private static void optional(WeaponTier tier, Runnable recipes) {
+        com.nanonaitor.arsenal.compat.CompatLog.optional(tier.getId() + " weapon recipes", recipes);
     }
 
     /**
@@ -57,11 +64,11 @@ public final class ModRecipes {
      */
     public static void registerLateOreRecipes() {
         finalPass = true;
-        for (WeaponTier tier : ORE_TIERS) registerFamily(ForgeRegistries.RECIPES, tier, false);
+        for (WeaponTier tier : ORE_TIERS) optional(tier, () -> registerFamily(ForgeRegistries.RECIPES, tier, false));
         // Custom materials: crafted like the other material tiers, once every mod's ore entries exist.
         for (WeaponTier tier : WeaponTier.values()) {
             if (tier.isCustom() && ArsenalCompatManager.isTierAvailable(tier)) {
-                registerFamily(ForgeRegistries.RECIPES, tier, false);
+                optional(tier, () -> registerFamily(ForgeRegistries.RECIPES, tier, false));
             }
         }
     }

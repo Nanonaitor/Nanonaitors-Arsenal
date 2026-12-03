@@ -19,7 +19,7 @@ public final class ReskillableCompat {
         if (canPlayerUseItem == null) return true;
         try {
             return Boolean.TRUE.equals(canPlayerUseItem.invoke(null, player, stack));
-        } catch (ReflectiveOperationException | LinkageError exception) {
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException exception) {
             return true;
         }
     }
@@ -32,7 +32,7 @@ public final class ReskillableCompat {
                 "codersafterdark.reskillable.base.LevelLockHandler");
             canPlayerUseItem = handlerClass.getMethod("canPlayerUseItem",
                 EntityPlayer.class, ItemStack.class);
-        } catch (ReflectiveOperationException | LinkageError exception) {
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException exception) {
             canPlayerUseItem = null;
         }
     }

@@ -78,7 +78,7 @@ public final class ArsenalCompatManager {
             Class<?> config = Class.forName("com.dhanantry.scapeandrunparasites.util.config.SRPConfig");
             Field field = config.getField("weapon_livingSentient_HP_needed");
             return Math.max(1, field.getInt(null));
-        } catch (ReflectiveOperationException | LinkageError ignored) {}
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {}
         return 1000;
     }
     private static Class<?> srpParasiteBase;
@@ -90,7 +90,7 @@ public final class ArsenalCompatManager {
             try {
                 srpParasiteBase = Class.forName(
                     "com.dhanantry.scapeandrunparasites.entity.ai.misc.EntityParasiteBase");
-            } catch (ReflectiveOperationException | LinkageError ignored) {
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
                 srpParasiteBase = null;
             }
             srpParasiteBaseResolved = true;
@@ -146,7 +146,7 @@ public final class ArsenalCompatManager {
             Class<?> helper = Class.forName("xzeroair.trinkets.api.EntityApiHelper");
             xatRaceRegistryName = helper.getMethod("getEntityRaceRegistryName", Entity.class);
             xatRaceName = helper.getMethod("getEntityRace", Entity.class);
-        } catch (ReflectiveOperationException | LinkageError ignored) {
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
             xatRaceRegistryName = null;
             xatRaceName = null;
         }
@@ -157,7 +157,7 @@ public final class ArsenalCompatManager {
         try {
             Object result = method.invoke(null, entity);
             return result instanceof String ? (String) result : null;
-        } catch (ReflectiveOperationException | LinkageError ignored) {
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
             return null;
         }
     }
@@ -173,7 +173,7 @@ public final class ArsenalCompatManager {
             Class<?> config = Class.forName(
                 "com.dhanantry.scapeandrunparasites.util.config.SRPConfigSystems");
             return config.getField("useScent").getBoolean(null);
-        } catch (ReflectiveOperationException | LinkageError ignored) {
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
             return true;
         }
     }

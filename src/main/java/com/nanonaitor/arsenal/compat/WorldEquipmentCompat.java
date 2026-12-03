@@ -100,7 +100,7 @@ public final class WorldEquipmentCompat {
                     pool.removeEntry(entry.getEntryName());pool.addEntry(replacement);
                 }
             }
-        }catch(ReflectiveOperationException | RuntimeException ex){warn(ex);}
+        }catch (ReflectiveOperationException | LinkageError | RuntimeException ex){warn(ex);}
     }
     /**
      * True when a loot entry only rolls an ordinary item: count, damage,
@@ -182,7 +182,7 @@ public final class WorldEquipmentCompat {
             Class<?> api=Class.forName("socketed.api.util.SocketedUtil");
             for(Method method:api.getMethods())if(method.getName().equals("addSocketsToStack") && method.getParameterCount()==2 && method.getParameterTypes()[0]==ItemStack.class && method.getParameterTypes()[1].isInstance(mode)){method.invoke(null,stack,mode);return;}
             throw new NoSuchMethodException("Socketed addSocketsToStack");
-        }catch(ReflectiveOperationException | LinkageError ex){warn(ex);}
+        }catch (ReflectiveOperationException | LinkageError | RuntimeException ex){warn(ex);}
     }
     private static void warn(Throwable ex){if(!warned){warned=true;NanonaitorsArsenal.LOGGER.warn("Optional world-equipment integration could not access a compatible API; leaving affected content unchanged",ex);}}
 }

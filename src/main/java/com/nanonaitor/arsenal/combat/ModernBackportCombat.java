@@ -201,7 +201,7 @@ public final class ModernBackportCombat {
             SmashImpact impact = smashImpact(player, reach, quarters, luna);
             targets.addAll(impact.targets);
             if (impact.kind == SmashImpact.AIR) scale *= 0.75F;
-            spawnSmash(player, impact);
+            spawnSmash(player, impact, quarters);
         } else {
             targets.addAll(classicSweep(player, reach, quarters, luna));
         }
@@ -327,28 +327,37 @@ public final class ModernBackportCombat {
         return targets;
     }
 
-    /** Smash effects: a sweep burst and crits at the impact; a ground slam kicks up the block's dust. */
-    private static void spawnSmash(EntityPlayerMP player, SmashImpact impact) {
+    /**
+     * Smash effects. On a surface (the aimed block, or the ground under an aimed
+     * enemy) nearby clients draw the debris wave and star imprint, with the
+     * block's own break sound and a thud. In open air: a plain swing puff.
+     */
+    private static void spawnSmash(EntityPlayerMP player, SmashImpact impact, int quarters) {
         net.minecraft.world.WorldServer world = player.getServerWorld();
         Vec3d p = impact.point;
-        world.spawnParticle(EnumParticleTypes.SWEEP_ATTACK, p.x, p.y, p.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-        int ring = (int) Math.ceil(impact.radius * 6.0D);
-        for (int i = 0; i < ring; i++) {
-            double a = i * Math.PI * 2.0D / ring;
-            world.spawnParticle(EnumParticleTypes.CRIT, p.x + Math.cos(a) * impact.radius, p.y,
-                p.z + Math.sin(a) * impact.radius, 1, 0.0D, 0.05D, 0.0D, 0.05D);
+        net.minecraft.util.EnumFacing face = impact.face;
+        net.minecraft.util.math.BlockPos struck = null;
+        if (impact.kind == SmashImpact.BLOCK) {
+            struck = new net.minecraft.util.math.BlockPos(p.subtract(new Vec3d(face.getDirectionVec()).scale(0.3D)));
+        } else if (impact.kind == SmashImpact.ENTITY) {
+            net.minecraft.util.math.RayTraceResult ground = world.rayTraceBlocks(p, p.subtract(0.0D, 3.0D, 0.0D), false, true, false);
+            if (ground != null && ground.sideHit == net.minecraft.util.EnumFacing.UP) {
+                p = ground.hitVec;
+                struck = ground.getBlockPos();
+            }
         }
-        if (impact.kind == SmashImpact.BLOCK && impact.block != null
-            && impact.block.getRenderType() != net.minecraft.util.EnumBlockRenderType.INVISIBLE) {
-            world.spawnParticle(EnumParticleTypes.BLOCK_DUST, p.x, p.y, p.z, 24,
-                impact.radius * 0.35D, 0.1D, impact.radius * 0.35D, 0.15D,
-                net.minecraft.block.Block.getStateId(impact.block));
-            net.minecraft.block.SoundType sound = impact.block.getBlock().getSoundType(
-                impact.block, world, new net.minecraft.util.math.BlockPos(p), player);
-            world.playSound(null, p.x, p.y, p.z, sound.getBreakSound(), SoundCategory.PLAYERS,
-                1.0F, sound.getPitch() * 0.6F);
-            world.playSound(null, p.x, p.y, p.z, SoundEvents.ENTITY_GENERIC_BIG_FALL, SoundCategory.PLAYERS, 0.9F, 0.7F);
+        if (struck == null) {
+            world.spawnParticle(EnumParticleTypes.SWEEP_ATTACK, p.x, p.y, p.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+            return;
         }
+        com.nanonaitor.arsenal.network.ModNetwork.CHANNEL.sendToAllAround(
+            new com.nanonaitor.arsenal.network.MorningSmashMessage(p, face, impact.radius, quarters),
+            new net.minecraftforge.fml.common.network.NetworkRegistry.TargetPoint(player.dimension, p.x, p.y, p.z, 48.0D));
+        net.minecraft.block.state.IBlockState block = impact.kind == SmashImpact.BLOCK && impact.block != null
+            ? impact.block : world.getBlockState(struck);
+        net.minecraft.block.SoundType sound = block.getBlock().getSoundType(block, world, struck, player);
+        world.playSound(null, p.x, p.y, p.z, sound.getBreakSound(), SoundCategory.PLAYERS, 1.0F, sound.getPitch() * 0.6F);
+        world.playSound(null, p.x, p.y, p.z, SoundEvents.ENTITY_GENERIC_BIG_FALL, SoundCategory.PLAYERS, 0.9F, 0.7F);
     }
 
     private static final String BASH_TICK = "ArsenalScimitarBashTick";

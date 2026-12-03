@@ -65,7 +65,7 @@ public final class MoBendsPoses {
             if (pose.hasBodyTwist()) {
                 call(partRotation(data, "body"), "rotateInstantY", pose.bodyTwist() * DEG);
             }
-        } catch (ReflectiveOperationException | LinkageError | ClassCastException incompatible) {
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException incompatible) {
             unavailable = true;
             NanonaitorsArsenal.LOGGER.warn("Arsenal weapon poses for Mo' Bends disabled: unexpected Mo' Bends API", incompatible);
         }

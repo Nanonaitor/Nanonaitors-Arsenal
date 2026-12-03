@@ -254,12 +254,12 @@ public final class ArsenalCompatEffects {
         try { Class<?> api=Class.forName("com.github.alexthe666.iceandfire.api.InFCapabilities");
             Object capability=api.getMethod("getEntityEffectCapability",EntityLivingBase.class).invoke(null,target);
             Method setter=capability.getClass().getMethod("setFrozen",int.class); setter.invoke(capability,ticks);
-        } catch(ReflectiveOperationException|LinkageError ignored) {}
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {}
     }
     private static void createChainLightning(EntityLivingBase target,EntityLivingBase source) {
         try { Class<?> api=Class.forName("com.github.alexthe666.iceandfire.api.ChainLightningUtils");
             api.getMethod("createChainLightningFromTarget",net.minecraft.world.World.class,EntityLivingBase.class,EntityLivingBase.class)
                 .invoke(null,target.world,target,source);
-        } catch(ReflectiveOperationException|LinkageError ignored) {}
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {}
     }
 }

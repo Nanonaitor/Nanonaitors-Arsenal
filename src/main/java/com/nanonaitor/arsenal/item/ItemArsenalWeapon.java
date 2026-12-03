@@ -93,7 +93,7 @@ public abstract class ItemArsenalWeapon extends ItemSword {
             && "somanyenchantments:desolator".equals(enchantment.getRegistryName().toString())) {
             if (!(this instanceof ItemMorningStar)) return false;
             try { return (Boolean)enchantment.getClass().getMethod("isEnabled").invoke(enchantment); }
-            catch (ReflectiveOperationException exception) { return false; }
+            catch (ReflectiveOperationException | LinkageError | RuntimeException exception) { return false; }
         }
         if (com.nanonaitor.arsenal.compat.BladeStaffComboCompat.isCombo(enchantment)) {
             return this instanceof ItemDoubleBladedScimitar && enchantment.getMaxLevel() > 0;

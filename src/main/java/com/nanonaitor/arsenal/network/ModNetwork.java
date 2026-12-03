@@ -36,5 +36,7 @@ public final class ModNetwork {
             BladeStaffReflectionMessage.class, 10, Side.CLIENT);
         CHANNEL.registerMessage(ArsenalFxMessage.Handler.class,
             ArsenalFxMessage.class, 11, Side.CLIENT);
+        CHANNEL.registerMessage(MorningSmashMessage.Handler.class,
+            MorningSmashMessage.class, 12, Side.CLIENT);
     }
 }

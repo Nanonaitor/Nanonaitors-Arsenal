@@ -27,7 +27,7 @@ public final class ReskillableLocks {
             isRealLock = holder.getMethod("isRealLock");
             addLock = handler.getMethod("addLock", ItemStack.class, holder);
             getSkillLock = handler.getMethod("getSkillLock", ItemStack.class);
-        } catch (ReflectiveOperationException | LinkageError e) {
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
             CompatLog.warnOnce("reskillable-locks", "Reskillable's lock API is not the expected one; Arsenal's level requirements are off.", e);
             return;
         }
@@ -57,7 +57,7 @@ public final class ReskillableLocks {
                 }
                 addLock.invoke(null, stack, fromString.invoke(null, lock.requirements));
                 added++;
-            } catch (ReflectiveOperationException | RuntimeException e) {
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
                 NanonaitorsArsenal.LOGGER.warn("Could not add Reskillable requirement '{}'", entry, e);
                 skipped++;
             }

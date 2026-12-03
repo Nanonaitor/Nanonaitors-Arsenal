@@ -16,6 +16,8 @@ import java.util.function.Consumer;
 import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiMainMenu;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.Item;
@@ -77,6 +79,8 @@ public final class PoseCapture {
         boolean firstPerson;
         /** Camera pitch for this shot (null = level). */
         Float pitch;
+        /** Ticks the shot runs before its first picture. */
+        int wait = 8;
         Shot(String sheet, String label, String main, String off, Consumer<WeaponPoses.Input> override) {
             this.sheet = sheet; this.label = label; this.main = main; this.off = off; this.override = override;
         }
@@ -576,7 +580,236 @@ public final class PoseCapture {
         });
     }
 
+    /** Round 19: smash debris and star imprint; real mouse right-clicks; Wrath pendant; a real horse call. */
+    private static void buildRound19() {
+        String m = NanonaitorsArsenal.MOD_ID + ":";
+        String ms = m + "morning_star_iron";
+        Object[][] scenes = {{"flat ground", 48.0F}, {"steps and slabs", 48.0F}, {"wall", 5.0F}, {"enemy", 12.0F}};
+        for (Object[] scene : scenes) {
+            String name = (String) scene[0];
+            float pitch = (Float) scene[1];
+            Shot shot = add("round19", "smash: " + name, ms, null, in -> {});
+            shot.pitch = pitch;
+            shot.firstPerson = true;
+            shot.live = p -> stepped("scene " + name, t -> sceneStep(t, name, pitch));
+        }
+        String[][] loadouts = {{ms, null}, {ms, "minecraft:bread"}, {m + "flail_iron", null}, {m + "ball_and_chain_iron", null},
+            {m + "claws_iron", m + "linked_claw_iron"}, {m + "battering_ram_iron", null}, {m + "blade_staff_iron", null},
+            {m + "scimitar_iron", m + "scimitar_iron"}, {m + "sun_war_bulwark", null}, {m + "tartsy_shield", null}};
+        for (String[] l : loadouts) {
+            String label = l[0].substring(m.length()) + " + " + (l[1] == null ? "-" : l[1]);
+            add("round19", "mouse click: " + label, l[0], l[1], in -> {}).live = p -> stepped("mouse " + label, t -> mouseStep(t, label));
+        }
+        for (String[] l : loadouts) {
+            if ("minecraft:bread".equals(l[1])) continue;
+            String label = l[0].substring(m.length());
+            add("round19", "attack: " + label, l[0], l[1], in -> {}).live = p -> stepped("attack " + label, t -> attackStep(t, label));
+        }
+        add("round19", "wrath pendant, morning star", ms, null, in -> {}).live = p -> stepped("pendant", PoseCapture::pendantStep);
+        add("round19", "horse call", ms, null, in -> {}).live = p -> stepped("horse", PoseCapture::horseStep);
+    }
+
+    private static void clearArea(net.minecraft.world.World w) {
+        for (int x = -5; x <= 6; x++) for (int y = 4; y <= 8; y++) for (int z = -7; z <= -1; z++)
+            w.setBlockToAir(new net.minecraft.util.math.BlockPos(x, y, z));
+        for (Entity e : new ArrayList<>(w.loadedEntityList)) if (!(e instanceof EntityPlayer)) e.setDead();
+    }
+
+    private static void sceneStep(int t, String name, float pitch) {
+        if (t == 1) onServer(p -> {
+            net.minecraft.world.World w = p.world;
+            clearArea(w);
+            net.minecraft.block.state.IBlockState stone = net.minecraft.init.Blocks.STONE.getDefaultState();
+            if (name.startsWith("steps")) for (int x = -5; x <= 6; x++) for (int z = -7; z <= -2; z++) {
+                boolean step = z <= -3;
+                w.setBlockState(new net.minecraft.util.math.BlockPos(x, 3, z), stone);
+                if (step) w.setBlockState(new net.minecraft.util.math.BlockPos(x, 4, z),
+                    x < 0 ? net.minecraft.init.Blocks.STONE_SLAB.getDefaultState() : stone);
+            }
+            else for (int x = -5; x <= 6; x++) for (int z = -7; z <= -2; z++)
+                w.setBlockState(new net.minecraft.util.math.BlockPos(x, 3, z), net.minecraft.init.Blocks.GRASS.getDefaultState());
+            if (name.equals("wall")) for (int x = -5; x <= 6; x++) for (int y = 4; y <= 8; y++)
+                w.setBlockState(new net.minecraft.util.math.BlockPos(x, y, -4), net.minecraft.init.Blocks.STONEBRICK.getDefaultState());
+            if (name.equals("enemy")) zombieAt(w, 0.5D, -2.5D);
+        });
+        if (t == 2 || t == 4 || t == 6) onServer(p -> morningControl(p, true, pitch));
+        if (t == 8) onServer(p -> morningControl(p, false, pitch));
+    }
+
+    /** A mouse press as Forge sends it (so every mod's mouse listener sees it), then vanilla's key handling unless cancelled. */
+    private static boolean postMouse(int button, boolean down) {
+        net.minecraftforge.client.event.MouseEvent event = new net.minecraftforge.client.event.MouseEvent();
+        try {
+            for (Object[] f : new Object[][] {{"button", button}, {"buttonstate", down}}) {
+                java.lang.reflect.Field field = net.minecraftforge.client.event.MouseEvent.class.getDeclaredField((String) f[0]);
+                field.setAccessible(true);
+                field.set(event, f[1]);
+            }
+        } catch (ReflectiveOperationException e) {
+            NanonaitorsArsenal.LOGGER.warn("mouse event", e);
+        }
+        return net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(event);
+    }
+
+    private static boolean clickCancelled;
+
+    private static void mouseStep(int t, String label) {
+        Minecraft mc = Minecraft.getMinecraft();
+        int key = mc.gameSettings.keyBindUseItem.getKeyCode();
+        net.minecraft.util.math.BlockPos chest = new net.minecraft.util.math.BlockPos(0, 5, -1);
+        if (t == 1) onServer(p -> { clearArea(p.world); p.world.setBlockState(chest, net.minecraft.init.Blocks.CHEST.getDefaultState()); });
+        if (t == 5) {
+            clickCancelled = postMouse(1, true);
+            if (!clickCancelled) {
+                net.minecraft.client.settings.KeyBinding.setKeyBindState(key, true);
+                net.minecraft.client.settings.KeyBinding.onTick(key);
+            }
+        }
+        if (t == 6) {
+            postMouse(1, false);
+            net.minecraft.client.settings.KeyBinding.setKeyBindState(key, false);
+        }
+        if (t == 9) {
+            NanonaitorsArsenal.LOGGER.info("r19 mouse [{}] click swallowed {} | screen {}", label, clickCancelled,
+                mc.currentScreen == null ? "none" : mc.currentScreen.getClass().getSimpleName());
+            mc.displayGuiScreen(null);
+            onServer(p -> { p.closeScreen(); p.world.setBlockToAir(chest); });
+        }
+    }
+
+    private static net.minecraft.entity.monster.EntityZombie attacked;
+
+    private static void attackStep(int t, String label) {
+        Minecraft mc = Minecraft.getMinecraft();
+        int key = mc.gameSettings.keyBindAttack.getKeyCode();
+        if (t == 1) onServer(p -> { clearArea(p.world); attacked = zombieAt(p.world, 0.5D, -1.2D); });
+        if (t == 4) {
+            boolean cancelled = postMouse(0, true);
+            com.nanonaitor.arsenal.client.BallAndChainInputHandler.debugAttackHeld = true;
+            if (!cancelled) {
+                net.minecraft.client.settings.KeyBinding.setKeyBindState(key, true);
+                net.minecraft.client.settings.KeyBinding.onTick(key);
+            }
+        }
+        if (t == 8) {
+            postMouse(0, false);
+            com.nanonaitor.arsenal.client.BallAndChainInputHandler.debugAttackHeld = false;
+            net.minecraft.client.settings.KeyBinding.setKeyBindState(key, false);
+        }
+        if (t == 12) onServer(p -> {
+            NanonaitorsArsenal.LOGGER.info("r19 attack [{}] zombie lost {}", label, 20.0F - attacked.getHealth());
+            attacked.setDead();
+        });
+    }
+
+    private static void pendantStep(int t) {
+        net.minecraft.potion.Potion sin = net.minecraft.potion.Potion.getPotionFromResourceLocation("bountifulbaubles:sinful");
+        if (t == 1) onServer(p -> {
+            clearArea(p.world);
+            try {
+                Object handler = Class.forName("baubles.api.BaublesApi").getMethod("getBaublesHandler", EntityPlayer.class).invoke(null, p);
+                handler.getClass().getMethod("setStackInSlot", int.class, ItemStack.class).invoke(handler, 0,
+                    new ItemStack(ForgeRegistries.ITEMS.getValue(new ResourceLocation("bountifulbaubles:amuletsinwrath"))));
+            } catch (ReflectiveOperationException e) { NanonaitorsArsenal.LOGGER.warn("r19 pendant", e); }
+            zombieAt(p.world, 0.5D, -1.5D);
+            morningControl(p, true, 0.0F);
+        });
+        if (t == 3) onServer(p -> {
+            morningControl(p, false, 0.0F);
+            NanonaitorsArsenal.LOGGER.info("r19 pendant: Morning Star tap -> Sinful {}", sin != null && p.isPotionActive(sin));
+            if (sin != null) p.removePotionEffect(sin);
+            for (Entity e : p.world.loadedEntityList) if (e instanceof EntityLivingBase) ((EntityLivingBase) e).hurtResistantTime = 0;
+            morningControl(p, true, 0.0F);
+        });
+        if (t == 5 || t == 7) onServer(p -> morningControl(p, true, 0.0F));
+        if (t == 10) onServer(p -> {
+            morningControl(p, false, 0.0F);
+            NanonaitorsArsenal.LOGGER.info("r19 pendant: Morning Star charged smash -> Sinful {}", sin != null && p.isPotionActive(sin));
+        });
+    }
+
+    private static void horseStep(int t) {
+        if (t != 4) return;
+        onServer(p -> {
+            clearArea(p.world);
+            try {
+                Class<?> manager = Class.forName("tschipp.callablehorses.common.HorseManager");
+                net.minecraft.entity.passive.EntityHorse horse = new net.minecraft.entity.passive.EntityHorse(p.world);
+                horse.setPosition(p.posX + 2.0D, p.posY, p.posZ);
+                horse.setTamedBy(p);
+                p.world.spawnEntity(horse);
+                p.startRiding(horse, true);
+                manager.getMethod("setHorse", EntityPlayer.class).invoke(null, p);
+                p.dismountRidingEntity();
+                p.connection.setPlayerLocation(0.5D, 4.0D, 0.5D, 180.0F, 0.0F);
+                String m = NanonaitorsArsenal.MOD_ID + ":";
+                for (String id : new String[] {"minecraft:iron_sword", m + "morning_star_iron", m + "flail_iron", m + "ball_and_chain_iron",
+                    m + "claws_iron", m + "battering_ram_iron", m + "blade_staff_iron", m + "scimitar_iron", m + "sun_war_bulwark"}) {
+                    p.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, stack(id));
+                    p.setHeldItem(net.minecraft.util.EnumHand.OFF_HAND, id.contains("scimitar") ? stack(id) : ItemStack.EMPTY);
+                    NanonaitorsArsenal.LOGGER.info("r19 horse call holding {}: {}", id,
+                        manager.getMethod("callHorse", EntityPlayer.class).invoke(null, p));
+                }
+            } catch (ReflectiveOperationException e) { NanonaitorsArsenal.LOGGER.warn("r19 horse", e); }
+        });
+    }
+
+    /** Round 21: paired scimitars once fully recovered, and the shield bash; every hit is counted. */
+    private static void buildRound21() {
+        String m = NanonaitorsArsenal.MOD_ID + ":scimitar_iron";
+        Shot pair = add("round21", "paired scimitars, held attack", m, m, in -> {});
+        pair.wait = 90;
+        pair.live = p -> stepped("pair", t -> pairStep(t, false));
+        // Sheet "probe": the tool leaves the hands alone, so the real guard starts on client and server.
+        Shot bash = add("probe", "scimitar shield bash", m, m, in -> {});
+        bash.wait = 90;
+        bash.live = p -> stepped("bash21", t -> pairStep(t, true));
+    }
+
+    private static final List<String> HITS = new ArrayList<>();
+
+    @SubscribeEvent
+    public static void recordHit(net.minecraftforge.event.entity.living.LivingHurtEvent event) {
+        if (attacked != null && event.getEntityLiving() == attacked && !event.getSource().isFireDamage())
+            HITS.add(event.getSource().getDamageType() + " " + event.getAmount() + " @" + attacked.world.getTotalWorldTime());
+    }
+
+    private static void pairStep(int t, boolean bash) {
+        Minecraft mc = Minecraft.getMinecraft();
+        int use = mc.gameSettings.keyBindUseItem.getKeyCode();
+        if (t == 1) onServer(p -> { clearArea(p.world); attacked = zombieAt(p.world, 0.5D, -1.2D); HITS.clear(); });
+        if (bash && t == 30) {
+            net.minecraft.client.settings.KeyBinding.setKeyBindState(use, true);
+            net.minecraft.client.settings.KeyBinding.onTick(use);
+        }
+        if (t == 39 && bash) onServer(p -> NanonaitorsArsenal.LOGGER.info("r21 guarding before the bash: server {}",
+            com.nanonaitor.arsenal.compat.ScimitarShieldCompat.isGuarding(p)));
+        if (t == 40) {
+            postMouse(0, true);
+            com.nanonaitor.arsenal.client.BallAndChainInputHandler.debugAttackHeld = true;
+        }
+        if (t == (bash ? 44 : 75)) {
+            postMouse(0, false);
+            com.nanonaitor.arsenal.client.BallAndChainInputHandler.debugAttackHeld = false;
+        }
+        if (t == 80) {
+            net.minecraft.client.settings.KeyBinding.setKeyBindState(use, false);
+            onServer(p -> {
+                NanonaitorsArsenal.LOGGER.info("r21 {}: {} hits {}", bash ? "shield bash" : "paired attacks", HITS.size(), HITS);
+                attacked.setDead();
+            });
+        }
+    }
+
     private static void buildShots() {
+        if (focus("r21")) {
+            buildRound21();
+            return;
+        }
+        if (focus("r19")) {
+            buildRound19();
+            return;
+        }
         if (focus("r17")) {
             buildRound17();
             return;
@@ -800,7 +1033,7 @@ public final class PoseCapture {
             WeaponPoses.debugOverride = shot.override;
             WeaponPoses.debugAngles = shot.angles;
             currentRow = new BufferedImage[VIEWS.length];
-            waitTicks = 8;
+            waitTicks = shot.wait;
             return;
         }
         captureNow = true;

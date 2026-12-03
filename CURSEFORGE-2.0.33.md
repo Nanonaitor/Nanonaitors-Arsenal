@@ -1,6 +1,6 @@
-# Nanonaitor's Arsenal 2.0.32 — Minecraft 1.12.2
+# Nanonaitor's Arsenal 2.0.33 — Minecraft 1.12.2
 
-Covers 2.0.27 to 2.0.32 (since the last CurseForge file, 2.0.26).
+Covers 2.0.27 to 2.0.33 (since the last CurseForge file, 2.0.26).
 
 ## New
 - Custom materials: add your own weapon materials in the config (Custom Materials), one line each, up to 8. Each adds every enabled weapon in that material, named after it ("Copper Morning Star"), crafted with your ingredient, with the metal tinted your colour. Restart required.
@@ -11,8 +11,8 @@ Covers 2.0.27 to 2.0.32 (since the last CurseForge file, 2.0.26).
 ## Morning Star
 - Tap to hit: a quick click is a normal hit on what you aim at, at any attack cooldown.
 - Hold to charge, release to smash where you look, up or down: on the enemy you aim at, on the floor or a wall (a ground slam with dust and a thud), or a weaker blast in open air. The blast grows with the charge and never passes through walls.
-- While charging, a cracked ring marks where the smash will land and how wide it is.
-- Prefer the old smash? Set Morning Star > aimedSmash to false for the classic flat sweep in front of you (taps and wall checks stay). landingMarker turns the ring off.
+- A landed smash throws up debris of the blocks it hit, rolling out to the edge of the blast, and leaves the weapon's star stamped in the ground or wall for a few seconds (Morning Star > starImprint turns the star off; no blocks change).
+- Prefer the old smash? Set Morning Star > aimedSmash to false for the classic flat sweep in front of you (taps and wall checks stay).
 - Right-click works while holding it: chests, doors, levers and villagers can be used, and Ancient Tomes apply. Offhand items such as food are still not used mid-fight.
 
 ## Other weapons
@@ -27,6 +27,7 @@ Covers 2.0.27 to 2.0.32 (since the last CurseForge file, 2.0.26).
 - Arsenal's own hits (flail whirl, ball throws, Morning Star smash, ram charge, bashes, linked claw) now count as attacks for other mods: the Pendant of Wrath's Sinful effect, Critical Strike and other crit enchantments, Charm curses, quest attack tasks and more. A protection mod that blocks attacks also blocks these.
 - The free-hand Sun-War Bulwark punch hit at about a fifth of its strength; it now hits at full strength.
 - Callable Horses: holding a Flail, Ball and Chain, Morning Star or paired Scimitars no longer stops you calling your horse.
+- Other mods being missing, incomplete or a different version no longer stops the game from loading: only the feature that needs them is skipped, with a note in the log.
 
 ## Notes
 - Replace any older Arsenal jar with this one; restart Minecraft and back up worlds first.

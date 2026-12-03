@@ -30,7 +30,7 @@ public final class MoBendsScimitarCompat {
             poseRightArm(model.bipedRightArm);
             poseLeftArm(model.bipedLeftArm);
             poseItems(player);
-        } catch(ReflectiveOperationException | LinkageError incompatibleVersion) {
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException incompatibleVersion) {
             // Mo' Bends is optional. A different API must never break rendering.
             unavailable=true;
         }

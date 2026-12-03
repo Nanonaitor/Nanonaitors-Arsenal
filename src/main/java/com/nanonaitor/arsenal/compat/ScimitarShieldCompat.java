@@ -47,12 +47,12 @@ public final class ScimitarShieldCompat {
     public static int bashCooldown() {
         if (!Loader.isModLoaded("spartanshields")) return 30;
         try { return Class.forName("com.oblivioussp.spartanshields.util.ConfigHandler").getField("cooldownShieldBash").getInt(null); }
-        catch (ReflectiveOperationException e) { return 30; }
+        catch (ReflectiveOperationException | LinkageError | RuntimeException e) { return 30; }
     }
     public static boolean bashEnabled() {
         if (!Loader.isModLoaded("spartanshields")) return true;
         try { return !Class.forName("com.oblivioussp.spartanshields.util.ConfigHandler").getField("disableShieldBash").getBoolean(null); }
-        catch (ReflectiveOperationException e) { return true; }
+        catch (ReflectiveOperationException | LinkageError | RuntimeException e) { return true; }
     }
     // ShieldBreak's config object is read through reflection, resolved once.
     // If its API differs, the scimitar guard keeps working on Arsenal's own
@@ -67,7 +67,7 @@ public final class ScimitarShieldCompat {
             if (shieldBreakServer == null)
                 shieldBreakServer = Class.forName("shieldbreak.handlers.ModConfig").getField("server");
             return shieldBreakServer.get(null);
-        } catch (ReflectiveOperationException | LinkageError e) {
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
             shieldBreakUnavailable = true;
             CompatLog.warnOnce("shieldbreak-config", "ShieldBreak's configuration API is not the expected one.", e);
             return null;
@@ -82,7 +82,7 @@ public final class ScimitarShieldCompat {
                 SETTING_FIELDS.put(field, resolved);
             }
             return ((Number)resolved.get(config)).doubleValue();
-        } catch (ReflectiveOperationException | ClassCastException e) {
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
             CompatLog.warnOnce("shieldbreak-" + field, "ShieldBreak setting " + field + " could not be read.", e);
             return fallback;
         }
@@ -156,7 +156,7 @@ public final class ScimitarShieldCompat {
                     (who.equals("Attacker")?attacker:defender).addPotionEffect(new net.minecraft.potion.PotionEffect(potion,duration,amp));
                 }
             }
-        } catch(ReflectiveOperationException | ClassCastException e) {
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
             CompatLog.warnOnce("shieldbreak-effects", "ShieldBreak parry/break effects could not be read.", e);
         }
     }
