@@ -30,7 +30,7 @@ import org.lwjgl.input.Mouse;
 /** Client controls and lightweight poses for the modern-mechanics backport. */
 @Mod.EventBusSubscriber(modid = NanonaitorsArsenal.MOD_ID, value = Side.CLIENT)
 public final class ModernWeaponInputHandler {
-    private static boolean morning, menuGuard, ballBoost, attackWasDown;
+    private static boolean morning, menuGuard, attackWasDown;
     private static boolean offhandWasDown;
     private static long morningStarted = Long.MIN_VALUE, heartbeat = Long.MIN_VALUE;
     private static double nextScimitarTurnAt = Double.NEGATIVE_INFINITY;
@@ -133,14 +133,6 @@ public final class ModernWeaponInputHandler {
             // doors, levers and villagers work; only the offhand item's own use is
             // blocked (ModernBackportCombat.morningStarOffhandUse).
         }
-        if (event.getButton() == 1) {
-            boolean ballWinding = player.getHeldItemMainhand().getItem() instanceof ItemBallAndChain
-                && player.getHeldItemOffhand().isEmpty()
-                && !ShieldUsePriority.requested(player)
-                && BallAndChainInputHandler.isSwinging()
-                && !BallAndChainInputHandler.isGuardingInput();
-            if (ballWinding) event.setCanceled(true);
-        }
     }
 
     /**
@@ -215,22 +207,6 @@ public final class ModernWeaponInputHandler {
                 ModernWeaponControlMessage.BULWARK_ATTACK, true));
         }
 
-        boolean boost = mc.currentScreen == null && Mouse.isButtonDown(1)
-            && (Mouse.isButtonDown(0) || BallAndChainInputHandler.isPaddling())
-            && player.getHeldItemMainhand().getItem() instanceof ItemBallAndChain
-            && player.getHeldItemOffhand().isEmpty()
-            && BallAndChainInputHandler.isSwinging()
-            && !BallAndChainInputHandler.isGuardingInput()
-            && com.nanonaitor.arsenal.data.TransientData.of(player).getBoolean("ArsenalBallAndChainActive");
-        // The world renderer runs client-side, so mirror the authoritative flag
-        // locally as well as sending it to the server combat calculation.
-        com.nanonaitor.arsenal.data.TransientData.of(player).setBoolean("ArsenalBallWindBoost", boost);
-        if (boost != ballBoost) {
-            ballBoost = boost;
-            ModNetwork.CHANNEL.sendToServer(new ModernWeaponControlMessage(
-                ModernWeaponControlMessage.BALL_WIND_BOOST, boost));
-        }
-
         if (player.getHeldItemMainhand().getItem() instanceof ItemMorningStar) {
             ShieldUsePriority.raiseDefenderOverWeapon(mc, player);
         }
@@ -295,12 +271,6 @@ public final class ModernWeaponInputHandler {
     public static void renderHand(RenderSpecificHandEvent event) {
         EntityPlayerSP player = Minecraft.getMinecraft().player;
         if (player == null) return;
-        if (BallAndChainAnimationHandler.isGuarding(player)) {
-            event.setCanceled(true);
-            if (event.getHand() == EnumHand.MAIN_HAND)
-                WeaponPartRenderer.renderCarryOnShieldBall(player.getHeldItemMainhand());
-            return;
-        }
         if ((morning || debugMorningCharge >= 0.0F) && event.getHand() == EnumHand.MAIN_HAND
             && event.getItemStack().getItem() instanceof ItemMorningStar) {
             event.setCanceled(true);
@@ -403,9 +373,8 @@ public final class ModernWeaponInputHandler {
         if (main.isEmpty()) return false;
         if (minecraft.objectMouseOver != null
             && minecraft.objectMouseOver.typeOfHit == RayTraceResult.Type.BLOCK) return true;
-        // A Ball and Chain cannot guard or use its wind-up acceleration with
-        // an occupied offhand. In that loadout, right-click remains available
-        // to an off-hand Scimitar instead of being consumed by BLOCK action.
+        // A Ball and Chain cannot spin with an occupied offhand, so right-click
+        // stays available to an off-hand Scimitar.
         if ((main.getItem() instanceof ItemBallAndChain
             || main.getItem() instanceof ItemMorningStar
             || main.getItem() instanceof com.nanonaitor.arsenal.item.ItemFlail
@@ -419,7 +388,7 @@ public final class ModernWeaponInputHandler {
     }
 
     private static void reset() {
-        morning = menuGuard = ballBoost = attackWasDown = offhandWasDown = false;
+        morning = menuGuard = attackWasDown = offhandWasDown = false;
         morningStarted = heartbeat = Long.MIN_VALUE;
         nextScimitarTurnAt=Double.NEGATIVE_INFINITY;
         nextScimitarOffhand=scimitarPressedThisTick=cancelNativeMainhandSweep=false;

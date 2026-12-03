@@ -7,33 +7,34 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 
-public final class BallAndChainSwingMessage implements IMessage {
-    private boolean swinging;
+/** Attack with a Ball and Chain; timed = clicked just as the ball came back. */
+public final class BallAndChainThrowMessage implements IMessage {
+    private boolean timed;
 
-    public BallAndChainSwingMessage() {}
+    public BallAndChainThrowMessage() {}
 
-    public BallAndChainSwingMessage(boolean swinging) {
-        this.swinging = swinging;
+    public BallAndChainThrowMessage(boolean timed) {
+        this.timed = timed;
     }
 
     @Override
     public void fromBytes(ByteBuf buffer) {
-        swinging = buffer.readBoolean();
+        timed = buffer.readBoolean();
     }
 
     @Override
     public void toBytes(ByteBuf buffer) {
-        buffer.writeBoolean(swinging);
+        buffer.writeBoolean(timed);
     }
 
     public static final class Handler
-        implements IMessageHandler<BallAndChainSwingMessage, IMessage> {
+        implements IMessageHandler<BallAndChainThrowMessage, IMessage> {
         @Override
-        public IMessage onMessage(BallAndChainSwingMessage message,
+        public IMessage onMessage(BallAndChainThrowMessage message,
                                   MessageContext context) {
             EntityPlayerMP player = context.getServerHandler().player;
             player.getServerWorld().addScheduledTask(() ->
-                BallAndChainCombat.updateSwinging(player, message.swinging));
+                BallAndChainCombat.requestThrow(player, message.timed));
             return null;
         }
     }

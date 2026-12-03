@@ -66,7 +66,7 @@ public final class ArsenalConfig {
     public static BatteringRam batteringRam = new BatteringRam();
 
     @Config.LangKey("config.nanonaitors_arsenal.ballAndChain")
-    @Config.Comment("Ball and Chain: hold attack to spin it up, release to throw. Full-charge throws pierce armour.")
+    @Config.Comment("Ball and Chain: attack to throw, hold use to spin and charge it. Full-charge throws pierce armour.")
     public static BallAndChain ballAndChain = new BallAndChain();
 
     @Config.LangKey("config.nanonaitors_arsenal.tartsyShield")
@@ -233,12 +233,14 @@ public final class ArsenalConfig {
         @Config.Comment("Craftable and found as loot. False removes recipes and loot and hides it from Creative; existing items keep working. Restart required.")
         @Config.RequiresMcRestart
         public boolean enabled = true;
-        @Config.Comment("Base reach in blocks of the spinning ball while winding up (Long Chain adds 1 per level).")
+        @Config.Comment("Base reach in blocks of the spinning ball (Long Chain adds 1 per level).")
         @Config.RangeDouble(min = 1D, max = 64D)
         public double windupReach = 3.0D;
-        @Config.Comment("Throw reach in blocks added per spin charge.")
+        @Config.Comment("Throw reach in blocks for a plain throw, added again for each well-timed hit or spin charge (up to 3 times this).")
         @Config.RangeDouble(min = 1D, max = 64D)
         public double throwReachPerCharge = 4.0D;
+        @Config.Comment("Spinning the ball (holding use with both hands) blocks every attack, at the cost of durability. False: spinning only attacks.")
+        public boolean spinBlocks = true;
         @Config.Comment({"Full-charge throws against players: armour fracture effect (mobs lose armour directly).", EFFECT_FORMAT})
         public String[] playerFracture = {"nanonaitors_arsenal:armor_fracture@tier@10"};
         @Config.Comment({"Extra effects on every successful hit. Empty by default.", EFFECT_FORMAT})

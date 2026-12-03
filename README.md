@@ -96,23 +96,20 @@ less.
 
 ### Balls and Chains
 
-Two-handed Ball and Chain weapons combine frontal wind-up sweeps with a charged
-line attack. Hold left-click to swing once every 25 ticks; each sweep strikes a
-three-block area ahead extending one block above and below the player, and adds
-one charge up to three. Wind-up sweeps deal half base damage while retaining
-full enchantment bonuses. Releasing launches the ball through every enemy in its
-path for 4/8/12 blocks in the exact aimed direction, including upward and
-downward shots, stopping at the first solid block. It damages every target once
-on the outward pass and again while returning to the wielder. A new wind-up
-cannot begin until retrieval finishes. Release damage is
-125%/175%/225% and knockback also rises with charge. Gold reaches the full
-12-block, 225% third-charge result on its second revolution. A full-charge throw
-pierces 25%/50%/50%/75%/100% armor from wood through diamond. Every confirmed
-throw hit permanently reduces a mob's armor by at least two points (or 10%,
-whichever is greater); players receive ten seconds of tier-scaled Armor
-Fracture instead, applied only by the outgoing pass. Switching weapons or filling
-the offhand cancels an active throw safely. The dynamic chain and solid tier-textured ball render the compact wind-up,
-collision-limited launch, and return while both hands hold the grip.
+Attack throws the ball along your aim, hitting everything in its path on the way
+out and again on the way back. Attack again just as it returns to throw it farther:
+4, then 8, then 12 blocks. Too early is a miss, and holding attack keeps throwing
+at 4 blocks. Solid blocks stop the ball.
+
+With an empty offhand, hold use to spin the ball in front of you. Each turn hits for
+half damage and charges the next throw: 100%/150%/200% damage, with more reach and
+knockback. Silver and Gold reach full charge a turn sooner with their matching
+RLCraft armor set. Only these charges add damage, and one throw spends them. Spinning
+also blocks attacks (`ballAndChain.spinBlocks`).
+
+A full-charge throw pierces armor by tier and permanently reduces a mob's armor by at
+least two points (or 10%, whichever is greater); players receive ten seconds of
+tier-scaled Armor Fracture instead.
 
 ## Enchanting
 

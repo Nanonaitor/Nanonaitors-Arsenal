@@ -121,7 +121,7 @@ public final class PoseCapture {
         }
         add("round11", "enchanted ball wind-up (glint)", NanonaitorsArsenal.MOD_ID + ":ball_and_chain_iron#ench", null,
             in -> in.active = false)
-            .live = p -> com.nanonaitor.arsenal.client.BallAndChainAnimationHandler.debugWindup(p, Math.PI / 2.0D);
+            .live = p -> com.nanonaitor.arsenal.client.BallAndChainAnimationHandler.debugSpin(p, Math.PI / 2.0D);
         add("round11", "enchanted flail spin (glint)", NanonaitorsArsenal.MOD_ID + ":flail_iron#ench", null, in -> {})
             .live = p -> com.nanonaitor.arsenal.client.FlailAnimationHandler.debugOrbit(p, Math.PI / 2.0D);
         add("round11", "chain blocks + chain item held", NanonaitorsArsenal.MOD_ID + ":iron_chain", null, in -> {})
@@ -168,7 +168,7 @@ public final class PoseCapture {
         for (String tier : new String[] {"copper", "amethyst"}) {
             add("round12", tier + " morning star + scimitar", m + "morning_star_" + tier, m + "scimitar_" + tier, in -> {});
             add("round12", tier + " ball wind-up", m + "ball_and_chain_" + tier, null, in -> in.active = false)
-                .live = p -> com.nanonaitor.arsenal.client.BallAndChainAnimationHandler.debugWindup(p, Math.PI / 2.0D);
+                .live = p -> com.nanonaitor.arsenal.client.BallAndChainAnimationHandler.debugSpin(p, Math.PI / 2.0D);
             add("round12", tier + " flail spin", m + "flail_" + tier, null, in -> {})
                 .live = p -> com.nanonaitor.arsenal.client.FlailAnimationHandler.debugOrbit(p, Math.PI / 2.0D);
             add("round12", tier + " ram + claws", m + "battering_ram_" + tier, null, in -> in.active = false);
@@ -801,7 +801,95 @@ public final class PoseCapture {
         }
     }
 
+    /** Round 22: Ball and Chain paddle ball, spin, blocking and off-hand rules. */
+    private static void buildRound22() {
+        String ball = NanonaitorsArsenal.MOD_ID + ":ball_and_chain_iron";
+        for (String name : new String[] {"rally", "early", "hold", "spincharge", "spinrelease", "spinstale", "goldspin", "spin", "sneakspin", "throwspin", "offhand", "walk", "spinwalk", "sneak", "view",
+                "defender", "defenderidle", "defenderclean", "spinview0", "spinview1", "spinview2", "spinview3", "spinview4"}) {
+            String off = name.equals("offhand") ? "minecraft:stick" : name.startsWith("defender") ? "defenders:defender_iron" : null;
+            if (name.startsWith("defender") && ForgeRegistries.ITEMS.getValue(new ResourceLocation(off)) == net.minecraft.init.Items.AIR) continue;
+            Shot shot = add("probe", "ball " + name, name.equals("goldspin") ? ball.replace("iron", "gold") : ball, off, in -> {});
+            shot.wait = name.equals("rally") || isCharging(name) ? 190 : name.startsWith("spinview") ? 60 + 5 * (name.charAt(8) - '0') : 110;
+            shot.firstPerson = name.equals("spinwalk") || name.contains("view");
+            shot.live = p -> stepped("ball " + name, t -> ballStep(t, name));
+        }
+    }
+
+    private static Object peek(Class<?> owner, Object target, String field) {
+        try {
+            java.lang.reflect.Field f = owner.getDeclaredField(field);
+            f.setAccessible(true);
+            return f.get(target);
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+    }
+
+    /** Spins two full turns before throwing: still held, just let go, or let go too long ago. */
+    private static boolean isCharging(String name) {
+        return name.equals("spincharge") || name.equals("spinrelease") || name.equals("spinstale");
+    }
+
+    private static long lastThrow;
+    private static double walkedFrom;
+
+    private static void ballStep(int t, String name) {
+        Minecraft mc = Minecraft.getMinecraft();
+        int use = mc.gameSettings.keyBindUseItem.getKeyCode();
+        Class<?> input = com.nanonaitor.arsenal.client.BallAndChainInputHandler.class;
+        long now = mc.world.getTotalWorldTime(), back = (Long) peek(input, null, "returnTick");
+        boolean walking = name.endsWith("walk");
+        if (t == 1) onServer(p -> { clearArea(p.world); attacked = walking || name.contains("view") ? null : zombieAt(p.world, 0.5D, -1.7D); HITS.clear(); p.setHealth(20.0F); });
+        boolean uses = name.contains("spin") || name.equals("offhand") || name.startsWith("defender");
+        if (name.startsWith("sneak")) net.minecraft.client.settings.KeyBinding.setKeyBindState(mc.gameSettings.keyBindSneak.getKeyCode(), t > 5 && t < 100);
+        if (uses && t == 20 && !postMouse(1, true)) {
+            net.minecraft.client.settings.KeyBinding.setKeyBindState(use, true);
+            net.minecraft.client.settings.KeyBinding.onTick(use);
+        }
+        if (t == 92 && name.equals("spinrelease") || t == 75 && name.equals("spinstale")) {
+            postMouse(1, false);
+            net.minecraft.client.settings.KeyBinding.setKeyBindState(use, false);
+        }
+        boolean click = name.equals("goldspin") ? t == 70 : isCharging(name) ? t == 96 || name.equals("spincharge") && t > 100 && t < 150 && now == back : name.equals("view") ? t == 103 : t == 40 && !walking && !name.equals("spin") && !name.contains("view") && !name.equals("defenderidle") && !name.startsWith("sneak")
+            || name.equals("rally") && t > 45 && now == back
+            || name.equals("early") && t > 45 && t < 90 && (now == back - 7 || now == back);
+        if (click) postMouse(0, true); else if (t > 40) postMouse(0, false);
+        if (name.equals("hold")) com.nanonaitor.arsenal.client.BallAndChainInputHandler.debugAttackHeld = t >= 40 && t < 95;
+        if (walking) {
+            if (t == 35) walkedFrom = mc.player.posZ;
+            net.minecraft.client.settings.KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), t >= 30 && t < 50);
+            if (t == 50) NanonaitorsArsenal.LOGGER.info("r22 {}: walked {} blocks in 15 ticks, spinning {}", name, Math.abs(mc.player.posZ - walkedFrom), mc.player.isHandActive());
+        }
+        onServer(p -> {
+            Class<?> combat = com.nanonaitor.arsenal.combat.BallAndChainCombat.class;
+            Object last = ((com.nanonaitor.arsenal.combat.SidedPlayerMap<?>) peek(combat, null, "LAST_THROWS")).get(p);
+            if (last != null && (Long) peek(last.getClass(), last, "startTick") != lastThrow) {
+                lastThrow = (Long) peek(last.getClass(), last, "startTick");
+                NanonaitorsArsenal.LOGGER.info("r22 {}: throw at {} charge {} reach {} damage {} for {} ticks, guarding {}", name, t,
+                    peek(last.getClass(), last, "charge"), peek(last.getClass(), last, "reachSteps"), peek(last.getClass(), last, "baseDamage"), peek(last.getClass(), last, "durationTicks"),
+                    com.nanonaitor.arsenal.combat.AbilityUseRules.activeShield(p));
+            }
+            if (name.startsWith("defender") && t >= 34 && t <= 60 && t % 2 == 0) NanonaitorsArsenal.LOGGER.info("r22 {} {}: active {} count {} cooling {}", name, t,
+                p.getActiveItemStack(), p.getItemInUseMaxCount(), p.getCooldownTracker().hasCooldown(p.getHeldItemOffhand().getItem()));
+            if (t == 35 && !name.equals("defenderclean") || t == 46) {
+                p.getServer().setDifficultyForAllWorlds(net.minecraft.world.EnumDifficulty.NORMAL);
+                p.capabilities.disableDamage = false;
+                p.hurtResistantTime = 0;
+                p.setHealth(20.0F);
+                net.minecraft.entity.monster.EntityZombie mob = new net.minecraft.entity.monster.EntityZombie(p.world);
+                mob.setPosition(p.posX, p.posY, p.posZ - 1.0D);
+                boolean hurt = p.attackEntityFrom(net.minecraft.util.DamageSource.causeMobDamage(mob), 4.0F);
+                NanonaitorsArsenal.LOGGER.info("r22 {}: at {} spinning {} sneaking {} -> a mob's hit {}", name, t,
+                    com.nanonaitor.arsenal.combat.BallAndChainCombat.isSpinning(p), p.isSneaking(), hurt ? "lands" : "is blocked");
+            }
+            if (t == 100 || (name.equals("rally") || isCharging(name)) && t == 185) NanonaitorsArsenal.LOGGER.info("r22 {}: spinning at the end {}; {} hits {}", name,
+                com.nanonaitor.arsenal.combat.BallAndChainCombat.isSpinning(p), HITS.size(), HITS);
+        });
+    }
+
     private static void buildShots() {
+        if (focus("r22")) {
+            buildRound22();
+            return;
+        }
         if (focus("r21")) {
             buildRound21();
             return;
@@ -876,22 +964,19 @@ public final class PoseCapture {
         for (int q = 0; q < 4; q++) {
             final double angle = q * Math.PI / 2.0D;
             add("ball_and_chain", "wind-up ~" + (q * 90) + " deg", ball, null, in -> in.active = false)
-                .live = p -> com.nanonaitor.arsenal.client.BallAndChainAnimationHandler.debugWindup(p, angle);
+                .live = p -> com.nanonaitor.arsenal.client.BallAndChainAnimationHandler.debugSpin(p, angle);
         }
         for (double t : new double[] {0.05D, 0.3D, 0.58D, 0.75D}) {
             add("ball_and_chain", "throw ~" + Math.round(t * 100) + "%", ball, null, in -> in.active = false)
                 .live = p -> com.nanonaitor.arsenal.client.BallAndChainAnimationHandler.debugRelease(p, t);
         }
-        Shot guard = add("ball_and_chain", "guard", ball, null, in -> {});
-        guard.raise = net.minecraft.util.EnumHand.MAIN_HAND;
-        guard.live = p -> com.nanonaitor.arsenal.client.BallAndChainInputHandler.debugGuard = true;
         for (String tier : new String[] {"gold", "sentient"}) {
             add("ball_and_chain", tier + " wind-up ~0 deg", NanonaitorsArsenal.MOD_ID + ":ball_and_chain_" + tier, null,
                 in -> in.active = false)
-                .live = p -> com.nanonaitor.arsenal.client.BallAndChainAnimationHandler.debugWindup(p, 0.0D);
+                .live = p -> com.nanonaitor.arsenal.client.BallAndChainAnimationHandler.debugSpin(p, 0.0D);
         }
         add("ball_and_chain", "one hand wind-up ~90 deg", ball, torch, in -> in.active = false)
-            .live = p -> com.nanonaitor.arsenal.client.BallAndChainAnimationHandler.debugWindup(p, Math.PI / 2.0D);
+            .live = p -> com.nanonaitor.arsenal.client.BallAndChainAnimationHandler.debugSpin(p, Math.PI / 2.0D);
 
         String flail = NanonaitorsArsenal.MOD_ID + ":flail_iron";
         add("flail", "idle", flail, null, in -> in.spinAngle = Double.NaN);
@@ -1120,7 +1205,6 @@ public final class PoseCapture {
     private static void equip(Minecraft mc, Shot shot) {
         probeTicks = 0;
         net.minecraft.client.settings.KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
-        com.nanonaitor.arsenal.client.BallAndChainInputHandler.debugGuard = false;
         com.nanonaitor.arsenal.client.pose.AttackTiming.debugPhase = -1.0F;
         com.nanonaitor.arsenal.client.ModernWeaponInputHandler.debugMorningCharge = -1.0F;
         com.nanonaitor.arsenal.client.pose.ScimitarBash.debugPhase = -1.0F;

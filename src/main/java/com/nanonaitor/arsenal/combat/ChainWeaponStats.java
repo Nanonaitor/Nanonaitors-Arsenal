@@ -29,7 +29,7 @@ public final class ChainWeaponStats {
             .enabledEnchantmentLevel(ModContent.LONG_CHAIN, stack);
     }
 
-    public static double ballWindupReach(EntityPlayer player, ItemStack stack) {
+    public static double ballSpinReach(EntityPlayer player, ItemStack stack) {
         return Math.max(MIN_REACH, com.nanonaitor.arsenal.config.ArsenalConfig.ballAndChain.windupReach
             + reachBonus(player, stack));
     }
@@ -38,6 +38,11 @@ public final class ChainWeaponStats {
                                         int effectiveCharge) {
         return Math.max(MIN_REACH, effectiveCharge
             * com.nanonaitor.arsenal.config.ArsenalConfig.ballAndChain.throwReachPerCharge + reachBonus(player, stack));
+    }
+
+    /** One turn of the spinning Ball and Chain, a little quicker than its attack speed. */
+    public static int ballSpinTicks(EntityPlayer player, ItemStack stack) {
+        return intervalForSpeed(attackSpeed(player, stack) + 0.15D);
     }
 
     public static int swingIntervalTicks(EntityPlayer player, ItemStack stack) {
@@ -68,11 +73,6 @@ public final class ChainWeaponStats {
         PotionEffect haste = player.getActivePotionEffect(MobEffects.HASTE);
         if (haste != null) {
             speed *= 1.0D + 0.10D * (haste.getAmplifier() + 1);
-        }
-        if (stack.getItem() instanceof com.nanonaitor.arsenal.item.ItemBallAndChain) {
-            if (!player.getHeldItemOffhand().isEmpty()) speed *= 0.50D;
-            if (player.getHeldItemOffhand().isEmpty()
-                && com.nanonaitor.arsenal.data.TransientData.of(player).getBoolean("ArsenalBallWindBoost")) speed += 0.30D;
         }
         return Math.max(MIN_ATTACK_SPEED, speed);
     }

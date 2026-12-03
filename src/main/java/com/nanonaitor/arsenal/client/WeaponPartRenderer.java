@@ -54,18 +54,6 @@ public final class WeaponPartRenderer {
     }
 
     /** Renders only the tier head, used when a Ball & Chain is raised as a shield. */
-    public static void renderBall(ItemStack held, double x, double y, double z,
-                                  double radius) {
-        renderBall(held, x, y, z, radius, 0.0F);
-    }
-
-    /** @param yaw turns the head's chain ring to face this way (degrees, as entity yaw) */
-    public static void renderBall(ItemStack held, double x, double y, double z,
-                                  double radius, float yaw) {
-        renderPart(animationPart(held, BALL), x, y, z, radius * 2.0D,
-            yaw, 0.0F, 0.0F);
-    }
-
     /** Renders a baked-alpha ball-only echo without writing to the depth buffer. */
     public static void renderBallAfterimage(ItemStack held, double x, double y,
                                              double z, double radius, int part) {
@@ -80,23 +68,6 @@ public final class WeaponPartRenderer {
         GlStateManager.depthMask(true);
         GlStateManager.alphaFunc(GL11.GL_GREATER, 0.1F);
         GlStateManager.disableBlend();
-    }
-
-    public static void renderCarryOnShieldBall(ItemStack held) {
-        GlStateManager.pushMatrix();
-        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-        GlStateManager.enableBlend();
-        GlStateManager.enableRescaleNormal();
-        RenderHelper.enableStandardItemLighting();
-        GlStateManager.translate(0.0D, -0.52D, -1.05D);
-        GlStateManager.scale(1.25D, 1.25D, 1.25D);
-        GlStateManager.rotate(8.0F, 1.0F, 0.0F, 0.0F);
-        Minecraft.getMinecraft().getRenderItem().renderItem(
-            animationPart(held, BALL), ItemCameraTransforms.TransformType.NONE);
-        GlStateManager.popMatrix();
-        GlStateManager.disableRescaleNormal();
-        GlStateManager.disableBlend();
-        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
     public static void renderBlockingScimitar(ItemStack held, EnumHand hand) {

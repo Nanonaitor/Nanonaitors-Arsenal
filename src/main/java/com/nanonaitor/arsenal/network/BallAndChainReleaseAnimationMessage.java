@@ -14,17 +14,20 @@ public final class BallAndChainReleaseAnimationMessage implements IMessage {
     private float yaw;
     private float pitch;
     private int durationTicks;
+    private int readyTicks;
 
     public BallAndChainReleaseAnimationMessage() {}
 
     public BallAndChainReleaseAnimationMessage(int entityId, int charge, float distance,
-                                               float yaw, float pitch, int durationTicks) {
+                                               float yaw, float pitch, int durationTicks,
+                                               int readyTicks) {
         this.entityId = entityId;
         this.charge = charge;
         this.distance = distance;
         this.yaw = yaw;
         this.pitch = pitch;
         this.durationTicks = durationTicks;
+        this.readyTicks = readyTicks;
     }
 
     @Override
@@ -35,6 +38,7 @@ public final class BallAndChainReleaseAnimationMessage implements IMessage {
         yaw = buffer.readFloat();
         pitch = buffer.readFloat();
         durationTicks = buffer.readUnsignedByte();
+        readyTicks = buffer.readUnsignedByte();
     }
 
     @Override
@@ -45,6 +49,7 @@ public final class BallAndChainReleaseAnimationMessage implements IMessage {
         buffer.writeFloat(yaw);
         buffer.writeFloat(pitch);
         buffer.writeByte(durationTicks);
+        buffer.writeByte(readyTicks);
     }
 
     public static final class Handler
@@ -55,7 +60,7 @@ public final class BallAndChainReleaseAnimationMessage implements IMessage {
             Minecraft.getMinecraft().addScheduledTask(() ->
                 BallAndChainAnimationHandler.startReleaseAnimation(
                     message.entityId, message.charge, message.distance,
-                    message.yaw, message.pitch, message.durationTicks));
+                    message.yaw, message.pitch, message.durationTicks, message.readyTicks));
             return null;
         }
     }

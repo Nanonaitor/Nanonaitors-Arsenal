@@ -103,7 +103,7 @@ public final class CompatTooltipHandler {
                 if (I18n.hasKey(key)) explanation = I18n.format(key);
             } else if (enchantment == net.minecraft.init.Enchantments.KNOCKBACK) {
                 if (stack.getItem() instanceof com.nanonaitor.arsenal.item.ItemBallAndChain) {
-                    explanation = "Also shoves back melee attackers you guard against.";
+                    explanation = "Also shoves back melee attackers you block while spinning it.";
                 } else if (stack.getItem() instanceof com.nanonaitor.arsenal.item.ItemBatteringRam) {
                     explanation = "Adds to the ram's own push, on normal and charge hits.";
                 }

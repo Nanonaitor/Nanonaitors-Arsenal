@@ -1,6 +1,6 @@
-# Nanonaitor's Arsenal 2.0.33 — Minecraft 1.12.2
+# Nanonaitor's Arsenal 2.0.34 — Minecraft 1.12.2
 
-Covers 2.0.27 to 2.0.33 (since the last CurseForge file, 2.0.26).
+Covers 2.0.27 to 2.0.34 (since the last CurseForge file, 2.0.26).
 
 ## New
 - Custom materials: add your own weapon materials in the config (Custom Materials), one line each, up to 8. Each adds every enabled weapon in that material, named after it ("Copper Morning Star"), crafted with your ingredient, with the metal tinted your colour. Restart required.
@@ -18,7 +18,8 @@ Covers 2.0.27 to 2.0.33 (since the last CurseForge file, 2.0.26).
 ## Other weapons
 - Scimitars: the shield bash plays in full and is the click's only hit; ordinary swings leave air-slash streaks.
 - Battering Ram: normal attacks swing back to front and push like Knockback II at full charge (I otherwise), on top of the enchantment; charge hits use Knockback too. Crashing into a wall it can't break thumps, bounces you back and shakes the camera. Right-clicking a door, chest, villager or other usable thing uses it instead of starting a charge.
-- Ball and Chain: full-charge hits crack armour with a new sound, show the Armor Fracture icon over the target and jolt the camera; smashing a projectile plays the same crack. Holding use to spin faster keeps the spin and charge instead of restarting. Shorter tooltip.
+- Ball and Chain, new controls: it plays like a paddle ball. Attack throws the ball at once, with no winding up; attack again just as it comes back to hit it out farther. Too early is a miss, and holding attack keeps throwing at base reach. Holding use spins the ball in front of you and needs an empty offhand; each turn charges the next throw, and only those charges add damage. Spinning still blocks attacks (Ball and Chain > spinBlocks turns that off). The crouch guard is gone, and an item in the offhand no longer slows your throws. Gold now needs its matching armor set to reach full charge a turn sooner, as silver does.
+- Ball and Chain: full-charge hits crack armour with a new sound, show the Armor Fracture icon over the target and jolt the camera; smashing a projectile plays the same crack.
 - Enchanted Flails and Balls and Chains glint on their 3D parts and chain.
 - The iron chain block and item are 3D interlocking links, with a new sprite.
 

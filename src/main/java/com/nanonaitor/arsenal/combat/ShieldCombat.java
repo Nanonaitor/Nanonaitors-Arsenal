@@ -42,7 +42,6 @@ public final class ShieldCombat {
     private static final String MENU_GUARD = "ArsenalBulwarkMenuGuard";
     private static final UUID MOVEMENT_UUID = UUID.fromString("f223d9ba-b0ca-4ed4-bb87-58709fd6ea1e");
     private static final UUID OCCUPIED_ATTACK_UUID = UUID.fromString("82993c2a-aee0-44d2-a09e-19ba6d18df72");
-    private static final UUID BALL_WIND_MOVEMENT_UUID = UUID.fromString("6b5c8592-c187-4a84-908f-54bea8445b03");
     private static final double VANILLA_USE_FACTOR = 0.20D;
     private static final double BULWARK_PASSIVE_REDUCTION = 0.15D;
     private static final int BASH_COOLDOWN_TICKS = 60;
@@ -72,23 +71,10 @@ public final class ShieldCombat {
         com.nanonaitor.arsenal.data.TransientData.of(player).setBoolean(MENU_GUARD, guarding);
     }
 
-    /**
-     * Ball and chain guard: holding use to guard, or the whole wind-up. Never
-     * while the ball is out on a throw or coming back.
-     *
-     * The wind-up is read from the server's swing state, not the active hand.
-     * During wind-up the client sends a stop-using packet every tick (the use
-     * key is not held), and the server handles it before mobs attack, so the
-     * active hand is briefly off exactly when hits land.
-     */
+    /** A spinning Ball and Chain blocks every attack (config: ballAndChain.spinBlocks); a thrown one never does. */
     public static boolean isBallAndChainGuarding(EntityPlayer player) {
-        if (!(player.getHeldItemMainhand().getItem() instanceof ItemBallAndChain)
-            || !player.getHeldItemOffhand().isEmpty()
-            || BallAndChainCombat.isThrowing(player)) return false;
-        // The whole wind-up guards; otherwise guarding is crouch + right-click.
-        return BallAndChainCombat.isWindingUp(player)
-            || player.isSneaking() && player.isHandActive() && player.getActiveHand() == EnumHand.MAIN_HAND
-                && player.getActiveItemStack().getItem() instanceof ItemBallAndChain;
+        return com.nanonaitor.arsenal.config.ArsenalConfig.ballAndChain.spinBlocks
+            && BallAndChainCombat.isSpinning(player);
     }
 
     /**
@@ -142,7 +128,7 @@ public final class ShieldCombat {
             return;
         }
 
-        // The ball and chain guard stops every attack from any direction and
+        // The spinning ball and chain stops every attack from any direction and
         // cannot be broken. Every block wears the weapon like the scimitar
         // cross-guard does and rings out a metal clang.
         if (isBallAndChainGuarding(player) && isAttackHit(source)) {
@@ -298,7 +284,6 @@ public final class ShieldCombat {
             }
             updateBulwarkMovement(player);
             updateOccupiedAttackSpeed(player);
-            updateBallWindMovement(player);
             updateTartsyDash(player);
         }
     }
@@ -448,20 +433,6 @@ public final class ShieldCombat {
         if (present) speed.removeModifier(OCCUPIED_ATTACK_UUID);
         else speed.applyModifier(new AttributeModifier(OCCUPIED_ATTACK_UUID,
             "Occupied Sun-War Bulwark attack penalty", -0.50D, 2).setSaved(false));
-    }
-
-    private static void updateBallWindMovement(EntityPlayer player) {
-        IAttributeInstance speed = player.getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED);
-        boolean winding = player.getHeldItemMainhand().getItem() instanceof ItemBallAndChain
-            && com.nanonaitor.arsenal.data.TransientData.of(player).getBoolean("ArsenalBallWindBoost");
-        boolean present = speed.getModifier(BALL_WIND_MOVEMENT_UUID) != null;
-        if (winding == present) return;
-        if (present) {
-            speed.removeModifier(BALL_WIND_MOVEMENT_UUID);
-        } else {
-            speed.applyModifier(new AttributeModifier(BALL_WIND_MOVEMENT_UUID,
-                "Ball and Chain fast winding movement", -0.20D, 2).setSaved(false));
-        }
     }
 
     private static boolean isFrontDamage(EntityPlayer player, DamageSource source) {

@@ -1,4 +1,4 @@
-# Arsenal 1.12.2 configuration (2.0.33)
+# Arsenal 1.12.2 configuration (2.0.34)
 
 File: `<Minecraft profile>/config/nanonaitors_arsenal.cfg`.
 In game: **Mods → Nanonaitor's Arsenal → Config**. Settings are grouped by
@@ -30,7 +30,7 @@ launch, keeping your values, and then removed from the file.
 | claws | enabled, hitEffects, livingEffects |
 | flail | enabled, radius, hitEffects, livingEffects |
 | batteringRam | enabled, hitEffects |
-| ballAndChain | enabled, windupReach, throwReachPerCharge, playerFracture, hitEffects, livingEffects |
+| ballAndChain | enabled, windupReach, throwReachPerCharge, spinBlocks, playerFracture, hitEffects, livingEffects |
 | tartsyShield | enabled, dashEffects |
 | sunWarBulwark | enabled |
 | shields | allowShieldEnchantments |
@@ -104,11 +104,11 @@ These only change what a player sees and hears; each player can set their own.
 | Setting | Default (blocks) |
 | --- | ---: |
 | flail.radius | 4 |
-| ballAndChain.windupReach | 3 |
-| ballAndChain.throwReachPerCharge | 4 |
+| ballAndChain.windupReach (the spinning ball) | 3 |
+| ballAndChain.throwReachPerCharge | 4, times 1 to 3 for well-timed hits or spin charges |
 
 Attribute/quality reach bonuses and Long Chain still add to these values.
-Ball throws use base-per-charge × effective charge, then add bonuses.
+Ball throws use that base × 1 to 3, then add bonuses. Only spin charges add damage.
 
 ## Custom materials
 
@@ -202,9 +202,7 @@ bonuses**, not just wearing visually similar armor in standalone Minecraft.
 
 - Silver/Gold Scimitar + matching active set: Weakness II, only if Weakness is
   added back to `scimitars.hitEffects` with the `tier` level.
-- Silver Ball & Chain + matching active set: charges `1 → 3` (full) in two rotations.
-- Gold retains its pre-existing `1 → full` two-rotation behavior with or without
-  its set. The matching set also receives full reach/damage on rotation two.
+- Silver/Gold Ball & Chain + matching active set: the second turn of the spin is already a full charge (`1 → 3`).
 
-The full-charge bonus is recorded when a rotation completes, and remains stored
-for that throw even if the armor is subsequently changed.
+The bonus is decided while the ball spins, and stays with that charge even if
+the armor is changed afterwards.

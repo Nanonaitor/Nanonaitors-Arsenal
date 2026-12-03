@@ -21,34 +21,21 @@ import net.minecraftforge.fml.relauncher.Side;
 
 @Mod.EventBusSubscriber(modid = NanonaitorsArsenal.MOD_ID, value = Side.CLIENT)
 public final class BallAndChainAnimationHandler {
-    private static final Map<EntityPlayer, WindupState> WINDUPS = new WeakHashMap<>();
+    private static final Map<EntityPlayer, SpinState> SPINS = new WeakHashMap<>();
     /** The swung and thrown head is drawn a size up from the original. */
     private static final double BALL_SIZE = 1.3D;
     private static final Map<EntityPlayer, ReleaseState> RELEASES = new WeakHashMap<>();
 
     private BallAndChainAnimationHandler() {}
     public static void cancelForShield(EntityPlayer player) {
-        WINDUPS.remove(player);
+        SPINS.remove(player);
         RELEASES.remove(player);
         com.nanonaitor.arsenal.data.TransientData.of(player).setBoolean("ArsenalBallAndChainActive",false);
     }
 
-    public static void receiveWindup(int entityId) {
-        Minecraft mc=Minecraft.getMinecraft();
-        if(mc.world==null)return;
-        Entity entity=mc.world.getEntityByID(entityId);
-        if(!(entity instanceof EntityPlayer) || entity==mc.player)return;
-        EntityPlayer player=(EntityPlayer)entity;
-        if(!(player.getHeldItemMainhand().getItem() instanceof ItemBallAndChain) || RELEASES.containsKey(player))return;
-        long now=mc.world.getTotalWorldTime();
-        WindupState state=WINDUPS.get(player);
-        if(state==null){state=new WindupState(now);WINDUPS.put(player,state);}
-        state.endTick=now+6;
-        com.nanonaitor.arsenal.data.TransientData.of(player).setBoolean("ArsenalBallAndChainActive",true);
-    }
-
     public static void startReleaseAnimation(int entityId, int charge, float distance,
-                                             float yaw, float pitch, int durationTicks) {
+                                             float yaw, float pitch, int durationTicks,
+                                             int readyTicks) {
         Minecraft minecraft = Minecraft.getMinecraft();
         if (minecraft.world == null) {
             return;
@@ -63,25 +50,24 @@ public final class BallAndChainAnimationHandler {
             cancelForShield(player);
             return;
         }
-        WINDUPS.remove(player);
-        if (player == minecraft.player) BallAndChainInputHandler.releaseArrived();
+        SPINS.remove(player);
+        if (player == minecraft.player) {
+            BallAndChainInputHandler.throwStarted(minecraft.world.getTotalWorldTime(), durationTicks, readyTicks);
+        }
         com.nanonaitor.arsenal.data.TransientData.of(player).setBoolean("ArsenalBallAndChainActive", true);
         RELEASES.put(player, new ReleaseState(minecraft.world.getTotalWorldTime(),
             Math.max(1, Math.min(3, charge)), Math.max(0.0F, distance), yaw, pitch,
             Math.max(3, durationTicks)));
-        if (player.getHeldItemMainhand().getItem() instanceof ItemBallAndChain) {
-            player.setActiveHand(EnumHand.MAIN_HAND);
-        }
     }
 
     /** Pose capture tool only: show a wind-up at about this angle this tick. */
-    public static void debugWindup(EntityPlayer player, double angle) {
+    public static void debugSpin(EntityPlayer player, double angle) {
         long now = player.world.getTotalWorldTime();
-        int interval = ChainWeaponStats.swingIntervalTicks(player, player.getHeldItemMainhand());
-        WindupState state = new WindupState(now - Math.round(angle / (Math.PI * 2.0D) * interval));
+        int interval = ChainWeaponStats.ballSpinTicks(player, player.getHeldItemMainhand());
+        SpinState state = new SpinState(now - Math.round(angle / (Math.PI * 2.0D) * interval));
         state.endTick = now + 3L;
         RELEASES.remove(player);
-        WINDUPS.put(player, state);
+        SPINS.put(player, state);
         com.nanonaitor.arsenal.data.TransientData.of(player).setBoolean("ArsenalBallAndChainActive", true);
     }
 
@@ -89,7 +75,7 @@ public final class BallAndChainAnimationHandler {
     public static void debugRelease(EntityPlayer player, double progress) {
         long now = player.world.getTotalWorldTime();
         int duration = 20;
-        WINDUPS.remove(player);
+        SPINS.remove(player);
         RELEASES.put(player, new ReleaseState(now - Math.round(progress * duration), 2, 5.0F,
             player.rotationYaw, 0.0F, duration));
         com.nanonaitor.arsenal.data.TransientData.of(player).setBoolean("ArsenalBallAndChainActive", true);
@@ -100,11 +86,11 @@ public final class BallAndChainAnimationHandler {
     }
 
     /**
-     * The wind-up spin angle in radians, matching the rendered ball (0 = ball
-     * level in front, PI/2 = top), or NaN when this player is not winding up.
+     * The spin angle in radians, matching the rendered ball (0 = ball
+     * level in front, PI/2 = top), or NaN when this player is not spinning it.
      */
-    public static double windupAngle(EntityPlayer player, float partialTicks) {
-        WindupState state = WINDUPS.get(player);
+    public static double spinAngle(EntityPlayer player, float partialTicks) {
+        SpinState state = SPINS.get(player);
         if (state == null || RELEASES.containsKey(player)
             || !(player.getHeldItemMainhand().getItem() instanceof ItemBallAndChain)) return Double.NaN;
         return rotations(player, state, player.getHeldItemMainhand(), partialTicks) * Math.PI * 2.0D;
@@ -118,19 +104,6 @@ public final class BallAndChainAnimationHandler {
         return Math.max(0.0D, Math.min(1.0D, age / state.durationTicks));
     }
 
-    public static boolean isGuarding(EntityPlayer player) {
-        return player != null
-            && player.getHeldItemMainhand().getItem() instanceof ItemBallAndChain
-            && player.getHeldItemOffhand().isEmpty()
-            && player.isSneaking()
-            && player.isHandActive()
-            && player.getActiveHand() == EnumHand.MAIN_HAND
-            && !WINDUPS.containsKey(player)
-            && !RELEASES.containsKey(player)
-            && (player != Minecraft.getMinecraft().player
-                || BallAndChainInputHandler.isGuardingInput());
-    }
-
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
@@ -138,7 +111,7 @@ public final class BallAndChainAnimationHandler {
         }
         Minecraft minecraft = Minecraft.getMinecraft();
         if (minecraft.world == null) {
-            WINDUPS.clear();
+            SPINS.clear();
             RELEASES.clear();
             return;
         }
@@ -151,43 +124,22 @@ public final class BallAndChainAnimationHandler {
             ItemStack held = player.getHeldItemMainhand();
             if (!(held.getItem() instanceof ItemBallAndChain)) {
                 com.nanonaitor.arsenal.data.TransientData.of(player).setBoolean("ArsenalBallAndChainActive", false);
-                WINDUPS.remove(player);
+                SPINS.remove(player);
                 RELEASES.remove(player);
                 continue;
             }
-            boolean localInput = player == minecraft.player
-                && !ShieldUsePriority.weaponAttackSuppressed(player)
-                && minecraft.currentScreen == null
-                && !RELEASES.containsKey(player)
-                && !BallAndChainInputHandler.isGuardingInput()
-                && BallAndChainInputHandler.isSwinging();
-            WindupState state = WINDUPS.get(player);
-            if (player==minecraft.player && BallAndChainInputHandler.isGuardingInput()
-                && !RELEASES.containsKey(player)) {
-                WINDUPS.remove(player);
-                com.nanonaitor.arsenal.data.TransientData.of(player).setBoolean("ArsenalBallAndChainActive",false);
-                continue;
-            }
-            if (localInput) {
+            if (!RELEASES.containsKey(player) && BallAndChainCombat.holdsSpin(player)) {
                 com.nanonaitor.arsenal.data.TransientData.of(player).setBoolean("ArsenalBallAndChainActive", true);
-                if (state == null) {
-                    state = new WindupState(now);
-                    WINDUPS.put(player, state);
-                }
-                state.endTick = now + 3L;
-            } else if (player == minecraft.player && state != null
-                && BallAndChainInputHandler.awaitingRelease() && !RELEASES.containsKey(player)) {
-                // Let go: keep spinning until the throw starts, so the swing flows into it.
-                state.endTick = now + 1L;
+                SPINS.computeIfAbsent(player, p -> new SpinState(now)).endTick = now + 1L;
             }
         }
-        Iterator<Map.Entry<EntityPlayer, WindupState>> windupIterator =
-            WINDUPS.entrySet().iterator();
-        while (windupIterator.hasNext()) {
-            Map.Entry<EntityPlayer, WindupState> entry = windupIterator.next();
+        Iterator<Map.Entry<EntityPlayer, SpinState>> spinIterator =
+            SPINS.entrySet().iterator();
+        while (spinIterator.hasNext()) {
+            Map.Entry<EntityPlayer, SpinState> entry = spinIterator.next();
             if (entry.getValue().endTick < now || entry.getKey().isDead) {
                 EntityPlayer player = entry.getKey();
-                windupIterator.remove();
+                spinIterator.remove();
                 if (!RELEASES.containsKey(player))
                     com.nanonaitor.arsenal.data.TransientData.of(player).setBoolean("ArsenalBallAndChainActive", false);
             }
@@ -197,15 +149,11 @@ public final class BallAndChainAnimationHandler {
         while (releaseIterator.hasNext()) {
             Map.Entry<EntityPlayer, ReleaseState> entry = releaseIterator.next();
             if (now - entry.getValue().startTick > entry.getValue().durationTicks
+                && !(entry.getKey() == minecraft.player && BallAndChainInputHandler.awaitingThrow())
                 || entry.getKey().isDead) {
                 EntityPlayer player = entry.getKey();
                 releaseIterator.remove();
-                if (!WINDUPS.containsKey(player) && player.isHandActive()
-                    && player.getActiveItemStack().getItem() instanceof ItemBallAndChain
-                    && player.getHeldItemMainhand().getItem() instanceof ItemBallAndChain) {
-                    player.resetActiveHand();
-                }
-                if (!WINDUPS.containsKey(player)) {
+                if (!SPINS.containsKey(player)) {
                     com.nanonaitor.arsenal.data.TransientData.of(player).setBoolean("ArsenalBallAndChainActive", false);
                 }
             }
@@ -219,11 +167,11 @@ public final class BallAndChainAnimationHandler {
             return;
         }
         long now = minecraft.world.getTotalWorldTime();
-        for (Map.Entry<EntityPlayer, WindupState> entry : WINDUPS.entrySet()) {
+        for (Map.Entry<EntityPlayer, SpinState> entry : SPINS.entrySet()) {
             EntityPlayer player = entry.getKey();
             if (entry.getValue().endTick >= now && !player.isDead
                 && player.getHeldItemMainhand().getItem() instanceof ItemBallAndChain) {
-                renderWindup(player, entry.getValue(), event.getPartialTicks());
+                renderSpin(player, entry.getValue(), event.getPartialTicks());
             }
         }
         for (Map.Entry<EntityPlayer, ReleaseState> entry : RELEASES.entrySet()) {
@@ -233,51 +181,23 @@ public final class BallAndChainAnimationHandler {
                 renderRelease(player, entry.getValue(), event.getPartialTicks());
             }
         }
-        // Guarding uses the tier ball itself as the shield: no chain, and the
-        // same world-space model is visible from both first and third person.
-        for (EntityPlayer player : minecraft.world.playerEntities) {
-            if (!isGuarding(player)) continue;
-            if (player == minecraft.player
-                && minecraft.gameSettings.thirdPersonView == 0) continue;
-            RenderFrame frame = getFrame(player, event.getPartialTicks(),
-                player.rotationYaw, player.rotationPitch);
-            double bx = frame.anchorX + frame.forwardX * 0.46D;
-            double by = frame.anchorY - 0.12D + frame.forwardY * 0.12D;
-            double bz = frame.anchorZ + frame.forwardZ * 0.46D;
-            double[] right = com.nanonaitor.arsenal.client.pose.WeaponPoses.handOffset(player, event.getPartialTicks(), true);
-            double[] left = com.nanonaitor.arsenal.client.pose.WeaponPoses.handOffset(player, event.getPartialTicks(), false);
-            if (right != null && left != null) {
-                // Held up in front like a shield, as in first person: centred between
-                // both hands and pushed a little ahead of them.
-                float yaw = player.prevRenderYawOffset
-                    + (player.renderYawOffset - player.prevRenderYawOffset) * event.getPartialTicks();
-                double fx = -Math.sin(Math.toRadians(yaw)), fz = Math.cos(Math.toRadians(yaw));
-                bx = frame.feetX + (right[0] + left[0]) * 0.5D + fx * 0.30D;
-                by = frame.feetY + (right[1] + left[1]) * 0.5D + 0.05D;
-                bz = frame.feetZ + (right[2] + left[2]) * 0.5D + fz * 0.30D;
-            }
-            // The chain ring faces back toward the hands.
-            WeaponPartRenderer.renderBall(player.getHeldItemMainhand(), bx, by, bz, 0.421D * 1.15D,
-                -(player.prevRenderYawOffset + (player.renderYawOffset - player.prevRenderYawOffset)
-                    * event.getPartialTicks()));
-        }
     }
 
-    private static void renderWindup(EntityPlayer player, WindupState state,
+    private static void renderSpin(EntityPlayer player, SpinState state,
                                      float partialTicks) {
         RenderFrame frame = getFrame(player, partialTicks, player.rotationYaw, 0.0F);
         ItemStack weapon = player.getHeldItemMainhand();
-        double reachScale = ChainWeaponStats.ballWindupReach(player, weapon)
-            / BallAndChainCombat.WINDUP_REACH;
+        double reachScale = ChainWeaponStats.ballSpinReach(player, weapon)
+            / BallAndChainCombat.SPIN_REACH;
         double angle = rotations(player, state, weapon, partialTicks) * Math.PI * 2.0D;
         double distance = (0.75D + Math.cos(angle) * 0.45D) * reachScale;
         double horizontal = Math.sqrt(frame.forwardX * frame.forwardX
             + frame.forwardZ * frame.forwardZ);
-        double windupX = horizontal > 0.0001D ? frame.forwardX / horizontal : 0.0D;
-        double windupZ = horizontal > 0.0001D ? frame.forwardZ / horizontal : 1.0D;
-        double ballX = frame.anchorX + windupX * distance;
+        double spinX = horizontal > 0.0001D ? frame.forwardX / horizontal : 0.0D;
+        double spinZ = horizontal > 0.0001D ? frame.forwardZ / horizontal : 1.0D;
+        double ballX = frame.anchorX + spinX * distance;
         double ballY = frame.anchorY + Math.sin(angle) * 0.72D * reachScale;
-        double ballZ = frame.anchorZ + windupZ * distance;
+        double ballZ = frame.anchorZ + spinZ * distance;
         renderChainAndBall(player, frame, ballX, ballY, ballZ, 0.264D * BALL_SIZE, partialTicks, 0.0F);
     }
 
@@ -357,11 +277,10 @@ public final class BallAndChainAnimationHandler {
     }
 
     /**
-     * Turns spun so far. Holding use speeds the spin up (and letting go slows it):
-     * the ball carries on from where it is at the new speed instead of jumping.
+     * Turns spun so far. When the attack speed changes mid-spin, the ball carries on from where it is at the new speed instead of jumping.
      */
-    private static double rotations(EntityPlayer player, WindupState state, ItemStack weapon, float partialTicks) {
-        int interval = ChainWeaponStats.swingIntervalTicks(player, weapon);
+    private static double rotations(EntityPlayer player, SpinState state, ItemStack weapon, float partialTicks) {
+        int interval = ChainWeaponStats.ballSpinTicks(player, weapon);
         long now = player.world.getTotalWorldTime();
         if (state.interval == 0) {
             state.interval = interval;
@@ -374,14 +293,14 @@ public final class BallAndChainAnimationHandler {
         return state.baseRotations + (now - state.baseTick + partialTicks) / state.interval;
     }
 
-    private static final class WindupState {
+    private static final class SpinState {
         private final long startTick;
         private long endTick;
         private int interval;
         private long baseTick;
         private double baseRotations;
 
-        private WindupState(long startTick) {
+        private SpinState(long startTick) {
             this.startTick = startTick;
             this.endTick = startTick + 3L;
         }

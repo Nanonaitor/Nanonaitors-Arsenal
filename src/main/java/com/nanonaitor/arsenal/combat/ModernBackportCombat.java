@@ -66,11 +66,6 @@ public final class ModernBackportCombat {
         else if (action == ModernWeaponControlMessage.MORNING_CANCEL) cancelMorning(player);
         else if (action == ModernWeaponControlMessage.SCIMITAR_ATTACK) scimitar(player,active,targetId);
         else if (action == ModernWeaponControlMessage.BULWARK_MENU_GUARD) menuGuard(player, active);
-        else if (action == ModernWeaponControlMessage.BALL_WIND_BOOST)
-            com.nanonaitor.arsenal.data.TransientData.of(player).setBoolean("ArsenalBallWindBoost", active
-                && player.getHeldItemMainhand().getItem()
-                    instanceof com.nanonaitor.arsenal.item.ItemBallAndChain
-                && player.getHeldItemOffhand().isEmpty());
         else if (action == ModernWeaponControlMessage.BULWARK_ATTACK) bulwarkAttack(player);
     }
 

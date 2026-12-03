@@ -12,7 +12,6 @@ public final class ModernWeaponControlMessage implements IMessage {
     public static final byte MORNING_STAR = 0;
     public static final byte SCIMITAR_ATTACK = 1;
     public static final byte BULWARK_MENU_GUARD = 2;
-    public static final byte BALL_WIND_BOOST = 3;
     public static final byte BULWARK_ATTACK = 4;
     public static final byte MORNING_CANCEL = 5;
     public static final byte SCIMITAR_BASH = 6;

@@ -18,8 +18,8 @@ public final class ModNetwork {
             FlailSwingMessage.class, 1, Side.SERVER);
         CHANNEL.registerMessage(BatteringRamChargeMessage.Handler.class,
             BatteringRamChargeMessage.class, 2, Side.SERVER);
-        CHANNEL.registerMessage(BallAndChainSwingMessage.Handler.class,
-            BallAndChainSwingMessage.class, 3, Side.SERVER);
+        CHANNEL.registerMessage(BallAndChainThrowMessage.Handler.class,
+            BallAndChainThrowMessage.class, 3, Side.SERVER);
         CHANNEL.registerMessage(BallAndChainReleaseAnimationMessage.Handler.class,
             BallAndChainReleaseAnimationMessage.class, 4, Side.CLIENT);
         CHANNEL.registerMessage(FlailAnimationMessage.Handler.class,
@@ -30,8 +30,6 @@ public final class ModNetwork {
             ModernWeaponControlMessage.class, 7, Side.SERVER);
         CHANNEL.registerMessage(TartsyBashMessage.Handler.class,
             TartsyBashMessage.class, 8, Side.SERVER);
-        CHANNEL.registerMessage(BallAndChainWindupMessage.Handler.class,
-            BallAndChainWindupMessage.class, 9, Side.CLIENT);
         CHANNEL.registerMessage(BladeStaffReflectionMessage.Handler.class,
             BladeStaffReflectionMessage.class, 10, Side.CLIENT);
         CHANNEL.registerMessage(ArsenalFxMessage.Handler.class,

@@ -56,7 +56,7 @@ public final class WeaponPoses {
         /** Attack-speed-timed swing progress 0..1, or -1. */
         public float attackPhase = -1.0F;
         public int attackCount;
-        /** Flail orbit or ball-and-chain wind-up angle, or NaN. */
+        /** Flail orbit or ball-and-chain spin angle, or NaN. */
         public double spinAngle = Double.NaN;
         /** Ball-and-chain throw progress 0..1, or -1. */
         public double throwProgress = -1.0D;
@@ -163,9 +163,8 @@ public final class WeaponPoses {
         } else if (main instanceof ItemBallAndChain) {
             in.kind = Kind.BALL;
             in.twoHanded = player.getHeldItemOffhand().isEmpty();
-            in.spinAngle = BallAndChainAnimationHandler.windupAngle(player, partialTicks);
+            in.spinAngle = BallAndChainAnimationHandler.spinAngle(player, partialTicks);
             in.throwProgress = BallAndChainAnimationHandler.releaseProgress(player, partialTicks);
-            in.active = BallAndChainAnimationHandler.isGuarding(player);
             in.weaponArmLeft = mainIsLeft;
         } else if (main instanceof ItemFlail) {
             in.kind = Kind.FLAIL;
@@ -666,9 +665,6 @@ public final class WeaponPoses {
                     // other hand steadies the chain in front of the chest.
                     return new Pose().right(-1.35F - 0.75F * s, -0.15F, 0.15F * c)
                         .left(-0.95F + 0.08F * s, 0.50F, 0.0F);
-                }
-                if (in.active && in.twoHanded) {
-                    return new Pose().right(-1.05F, -0.50F, 0.0F).left(-1.05F, 0.50F, 0.0F);
                 }
                 return null;
             }

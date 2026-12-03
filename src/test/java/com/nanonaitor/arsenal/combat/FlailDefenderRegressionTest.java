@@ -51,12 +51,12 @@ public final class FlailDefenderRegressionTest {
             "src/main/java/com/nanonaitor/arsenal/client/FlailInputHandler.java")), StandardCharsets.UTF_8);
         check(input.contains("ShieldUsePriority.weaponAttackSuppressed(player)"));
         check(!input.contains("ShieldUsePriority.requested(player)"));
-        // The Ball and Chain keeps winding up and throwing while a Defender guards.
+        // The Ball and Chain keeps throwing while a Defender guards: a throw never takes the use hand.
         String ball = new String(Files.readAllBytes(Paths.get(
             "src/main/java/com/nanonaitor/arsenal/client/BallAndChainInputHandler.java")), StandardCharsets.UTF_8);
         check(ball.contains("ShieldUsePriority.weaponAttackSuppressed(player)"));
         check(!ball.contains("ShieldUsePriority.requested("));
-        check(ball.contains("ShieldUsePriority.raiseDefenderOverWeapon"));
+        check(!ball.contains(".setActiveHand("));
         // World equipment never swaps a modpack's hand-made (legendary) items.
         net.minecraft.world.storage.loot.conditions.LootCondition[] none =
             new net.minecraft.world.storage.loot.conditions.LootCondition[0];

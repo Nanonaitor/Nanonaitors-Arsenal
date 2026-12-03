@@ -3,12 +3,6 @@
   "overrides": [
     {
       "predicate": {
-        "nanonaitors_arsenal:guarding": 1
-      },
-      "model": "nanonaitors_arsenal:item/ball_and_chain_custom_guard"
-    },
-    {
-      "predicate": {
         "nanonaitors_arsenal:swinging": 1
       },
       "model": "nanonaitors_arsenal:item/ball_and_chain_custom_active_sprite"

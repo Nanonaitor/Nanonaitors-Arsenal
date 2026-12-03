@@ -32,10 +32,7 @@ public final class BatteringRamAnimationHandler {
         boolean morning = player.getHeldItemMainhand().getItem() instanceof ItemMorningStar
             && com.nanonaitor.arsenal.data.TransientData.of(player).getBoolean("ArsenalMorningCharging");
         boolean scimitars = com.nanonaitor.arsenal.compat.ScimitarShieldCompat.isGuarding(player);
-        boolean ballGuard = player.getHeldItemMainhand().getItem() instanceof ItemBallAndChain
-            && player.isHandActive() && player.getActiveItemStack() == player.getHeldItemMainhand()
-            && !com.nanonaitor.arsenal.data.TransientData.of(player).getBoolean("ArsenalBallAndChainActive");
-        if (!ram && !bulwark && !morning && !scimitars && !ballGuard) return;
+        if (!ram && !bulwark && !morning && !scimitars) return;
         // Full weapon poses take over whenever they can draw; these simple
         // vanilla arm poses remain the fallback (poses off, or another mod's model).
         if (com.nanonaitor.arsenal.client.pose.WeaponPoses.posesArms(player)
@@ -55,9 +52,6 @@ public final class BatteringRamAnimationHandler {
         } else if (scimitars) {
             // Let ModelBiped place the player's real arms and held items into
             // the crossed guard. Do not draw duplicate swords in world space.
-            model.leftArmPose = ModelBiped.ArmPose.BLOCK;
-            model.rightArmPose = ModelBiped.ArmPose.BLOCK;
-        } else if (ballGuard) {
             model.leftArmPose = ModelBiped.ArmPose.BLOCK;
             model.rightArmPose = ModelBiped.ArmPose.BLOCK;
         } else if (ram) {
