@@ -5,7 +5,7 @@ import net.minecraftforge.common.ForgeConfigSpec;
 /** Client-only look and sound options; each player sets their own. Changes apply immediately. */
 public final class ArsenalClientConfig {
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
-    public static final ForgeConfigSpec.BooleanValue WEAPON_POSES, ATTACK_SPEED_SWINGS, CHAIN_MATERIAL_COLORS, LANDING_MARKER;
+    public static final ForgeConfigSpec.BooleanValue WEAPON_POSES, ATTACK_SPEED_SWINGS, CHAIN_MATERIAL_COLORS, STAR_IMPRINT;
     public static final ForgeConfigSpec.DoubleValue SOUND_VOLUME;
     public static final ForgeConfigSpec SPEC;
 
@@ -24,10 +24,10 @@ public final class ArsenalClientConfig {
             .define("chainMaterialColors", false);
         BUILDER.pop();
         BUILDER.push("morningStar");
-        LANDING_MARKER = BUILDER.comment(
-                "While charging a Morning Star smash, show where it will land and how big the blast is.",
-                "Only with the server's aimedSmash on.")
-            .define("landingMarker", true);
+        STAR_IMPRINT = BUILDER.comment(
+                "An aimed smash leaves the weapon's star shape stamped in the ground or wall for 5 seconds.",
+                "Only a visual; no blocks change.")
+            .define("starImprint", true);
         BUILDER.pop();
         BUILDER.push("sounds");
         SOUND_VOLUME = BUILDER.comment(

@@ -17,8 +17,13 @@ public final class ParasiteWeaponCompat {
         if (path == null) return fallback;
         Item source = BuiltInRegistries.ITEM.get(new ResourceLocation("srp_spartans", path));
         if (source == null || source == net.minecraft.world.item.Items.AIR) return fallback;
-        int configured = new ItemStack(source).getMaxDamage();
-        return configured > 0 ? configured : fallback;
+        try {
+            int configured = new ItemStack(source).getMaxDamage();
+            return configured > 0 ? configured : fallback;
+        } catch (LinkageError | RuntimeException error) {
+            CompatLog.skipped("matching the parasite weapons' durability", error);
+            return fallback;
+        }
     }
     private ParasiteWeaponCompat() {}
 }

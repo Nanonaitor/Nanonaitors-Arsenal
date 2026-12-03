@@ -52,6 +52,8 @@ public final class PoseCapture {
         Runnable setup = () -> {};
         boolean firstPerson, crouch, enchanted;
         float pitch = Float.NaN;
+        /** A live smash scene instead of a posed still. */
+        String smash;
         Shot(String sheet, String label, String main, String off, Consumer<WeaponPoses.Input> override) {
             this.sheet = sheet; this.label = label; this.main = main; this.off = off; this.override = override;
         }
@@ -158,15 +160,11 @@ public final class PoseCapture {
             fp.setup = () -> ClientControls.debugMorningCharge = k; fp.firstPerson = true;
         }
         add("morning_star", "release swing 20%", star, null, in -> { in.active = false; in.attackPhase = 0.2F; });
-        // Landing marker: where the smash will land (ground, half and full charge; open air).
-        for (float k : new float[] {0.5F, 1.0F}) {
-            Shot mark = add("morning_star", "smash marker ground " + Math.round(k * 100) + "%", star, null, in -> in.active = true);
-            mark.setup = () -> ClientControls.debugMorningCharge = k; mark.pitch = 50.0F;
-            Shot markFp = add("morning_star", "first person smash marker " + Math.round(k * 100) + "%", star, null, in -> {});
-            markFp.setup = () -> ClientControls.debugMorningCharge = k; markFp.firstPerson = true; markFp.pitch = 45.0F;
+        // A real full-charge smash on each kind of surface: the debris wave, then the star.
+        for (Object[] scene : new Object[][] {{"flat ground", 48.0F}, {"steps and slabs", 35.0F}, {"wall", 5.0F}, {"enemy", 20.0F}, {"open air", -30.0F}}) {
+            Shot shot = add("smash", (String)scene[0], star, null, in -> {});
+            shot.firstPerson = true; shot.pitch = (Float)scene[1]; shot.smash = (String)scene[0];
         }
-        Shot airFp = add("morning_star", "first person smash marker open air", star, null, in -> {});
-        airFp.setup = () -> ClientControls.debugMorningCharge = 1.0F; airFp.firstPerson = true; airFp.pitch = -5.0F;
 
         String bulwark = ID + "sun_war_bulwark";
         add("bulwark", "two hands, carry", bulwark, null, in -> in.active = false);
@@ -279,6 +277,14 @@ public final class PoseCapture {
         WeaponPoses.debugOverride = shot.override;
         shot.setup.run();
         mc.player.setShiftKeyDown(shot.crouch);
+        if (shot.smash != null) {
+            place(mc, shot);
+            if (smashStep(mc, shot, ++wait)) return;
+            wait = 0;
+            shotIndex++;
+            if (shotIndex < SHOTS.size()) begin(mc, server);
+            return;
+        }
         if (++wait < (view == 0 ? 10 : 5)) return;
         place(mc, shot);
         if (wait < (view == 0 ? 13 : 8)) return;
@@ -289,6 +295,41 @@ public final class PoseCapture {
         view = 0;
         shotIndex++;
         if (shotIndex < SHOTS.size()) begin(mc, server);
+    }
+
+    /** Builds the scene, charges for 45 ticks, releases, and photographs the result. True while it runs. */
+    private static boolean smashStep(Minecraft mc, Shot shot, int t) {
+        var server = mc.getSingleplayerServer();
+        java.util.function.Consumer<net.minecraft.server.level.ServerPlayer> none = p -> {};
+        var act = none;
+        if (t == 1) act = p -> {
+            var w = p.serverLevel();
+            for (var e : w.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, p.getBoundingBox().inflate(20)))
+                if (e != p) e.discard();
+            boolean steps = shot.smash.startsWith("steps"), wall = shot.smash.equals("wall");
+            for (int x = -5; x <= 5; x++) for (int z = 1; z <= 7; z++) for (int y = 0; y <= 5; y++) {
+                var block = wall && z == 3 ? net.minecraft.world.level.block.Blocks.STONE_BRICKS
+                    : steps && y == 0 && z >= 2 ? z == 2 ? net.minecraft.world.level.block.Blocks.STONE_SLAB : net.minecraft.world.level.block.Blocks.STONE
+                    : net.minecraft.world.level.block.Blocks.AIR;
+                w.setBlockAndUpdate(new net.minecraft.core.BlockPos(x, -60 + y, z), block.defaultBlockState());
+            }
+            if (shot.smash.equals("enemy")) {
+                var pig = EntityType.PIG.create(w);
+                pig.setNoAi(true); pig.moveTo(0.5D, -60.0D, 3.0D, 180.0F, 0.0F);
+                w.addFreshEntity(pig);
+            }
+        };
+        if (t >= 5 && t <= 50) act = p -> {
+            p.setYRot(0.0F); p.setXRot(shot.pitch);
+            com.nanonaitor.arsenal.combat.CombatEvents.handleControl(p, com.nanonaitor.arsenal.network.ModNetwork.MORNING_STAR, t < 50);
+        };
+        if (act != none) {
+            var step = act;
+            server.execute(() -> step.accept(server.getPlayerList().getPlayer(mc.player.getUUID())));
+        }
+        for (int at : new int[] {54, 57, 61, 95, 143, 160})
+            if (t == at) capture(mc, "smash__" + shot.smash.replace(' ', '_') + "__t" + String.format("%03d", at - 50));
+        return t < 160;
     }
 
     private static ItemStack stack(String id) {

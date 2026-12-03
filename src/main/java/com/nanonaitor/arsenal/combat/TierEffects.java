@@ -114,9 +114,11 @@ public final class TierEffects {
    Class<?> provider=Class.forName("com.github.alexthe666.iceandfire.entity.props.EntityDataProvider");
    Object optional=provider.getMethod("getCapability",Entity.class).invoke(null,target);
    if(optional instanceof net.minecraftforge.common.util.LazyOptional<?> lazy) lazy.ifPresent(data->{
-    try{Object frozen=data.getClass().getField("frozenData").get(data);frozen.getClass().getMethod("setFrozen",LivingEntity.class,int.class).invoke(frozen,target,200);}catch(ReflectiveOperationException ignored){}
+    try{Object frozen=data.getClass().getField("frozenData").get(data);frozen.getClass().getMethod("setFrozen",LivingEntity.class,int.class).invoke(frozen,target,200);}catch(ReflectiveOperationException|LinkageError|RuntimeException e){com.nanonaitor.arsenal.compat.CompatLog.skipped("Ice & Fire freezing",e);}
    });
-  }catch(ReflectiveOperationException|LinkageError ignored){}
+  }catch(ClassNotFoundException notInstalled){
+   if(net.minecraftforge.fml.ModList.get().isLoaded("iceandfire"))com.nanonaitor.arsenal.compat.CompatLog.skipped("Ice & Fire freezing",notInstalled);
+  }catch(ReflectiveOperationException|LinkageError|RuntimeException e){com.nanonaitor.arsenal.compat.CompatLog.skipped("Ice & Fire freezing",e);}
  }
  private static void stunAllowed(MobEffectEvent.Applicable e){
   if(e.getEffectInstance().getEffect()==ModEffects.STUNNED.get() && ArsenalConfig.STUN_BLACKLIST.get().contains(ForgeRegistries.ENTITY_TYPES.getKey(e.getEntity().getType()).toString()))e.setResult(Event.Result.DENY);

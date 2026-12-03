@@ -5,12 +5,10 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "arsenal.refmap.json",
   "mixins": [
-    "DragonforgeCarryOverMixin",
     "LivingDamageAccessor"
   ],
   "client": [
     "AbilityPoseMixin",
-    "MoBendsPoseMixin",
     "SwingTimingMixin"
   ],
   "injectors": {

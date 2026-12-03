@@ -69,6 +69,8 @@ public final class ArsenalMod {
             // Reloads come from the file watcher thread; send from the server thread.
             if (e.getConfig().getSpec() == ArsenalConfig.SPEC && server != null) server.execute(() -> ModNetwork.syncConfig(null));
         });
+        group.addListener((net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent e) ->
+            com.nanonaitor.arsenal.compat.CompatLog.reportSupportedMods());
         if (FMLEnvironment.dist == Dist.CLIENT) ClientControls.register();
     }
 }

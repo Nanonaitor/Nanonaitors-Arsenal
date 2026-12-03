@@ -9,7 +9,7 @@ public final class ModNetwork {
  public static final byte FLAIL=1, BALL_CHAIN=2, RAM=3, BULWARK_BASH=4, CLAW=5, CLAW_MAIN=6, MORNING_STAR=7, BULWARK_ATTACK=8, BULWARK_MENU_GUARD=9, SCIMITAR_ATTACK=10, BALL_WIND_BOOST=11, TARTSY_BASH=12, BLADE_STAFF_ATTACK=13, BLADE_STAFF_REFLECT=14;
  public static final byte CANCEL_WEAPON_INPUTS=15;
  public static final byte SCIMITAR_BASH=16;
- private static final String VERSION="6";
+ private static final String VERSION="7";
  private static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation(ArsenalMod.MOD_ID,"controls"),()->VERSION,VERSION::equals,VERSION::equals);
  public static void init(){
   CHANNEL.messageBuilder(ControlPacket.class,0,NetworkDirection.PLAY_TO_SERVER)
@@ -27,6 +27,13 @@ public final class ModNetwork {
    .encoder((m,b)->b.writeMap(m.values,(buf,k)->buf.writeUtf(k),(buf,v)->buf.writeDouble(v)))
    .decoder(b->new ConfigPacket(b.readMap(buf->buf.readUtf(),buf->buf.readDouble())))
    .consumerMainThread((m,c)->{com.nanonaitor.arsenal.config.SyncedConfig.receive(m.values);c.get().setPacketHandled(true);}).add();
+  CHANNEL.messageBuilder(SmashPacket.class,3,NetworkDirection.PLAY_TO_CLIENT)
+   .encoder((m,b)->{b.writeDouble(m.x);b.writeDouble(m.y);b.writeDouble(m.z);b.writeEnum(m.face);b.writeFloat(m.radius);b.writeByte(m.quarters);})
+   .decoder(b->new SmashPacket(b.readDouble(),b.readDouble(),b.readDouble(),b.readEnum(net.minecraft.core.Direction.class),b.readFloat(),b.readByte()))
+   .consumerMainThread((m,c)->{
+     net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
+       ()->()->com.nanonaitor.arsenal.client.MorningSmashFx.start(new net.minecraft.world.phys.Vec3(m.x,m.y,m.z),m.face,m.radius,m.quarters));
+     c.get().setPacketHandled(true);}).add();
  }
  public static final byte FX_ARMOR_BREAK=1, FX_SHAKE=2, FX_RAM_CRASH=3;
  /** An effect for one player only (camera shake, ram crash). */
@@ -45,6 +52,12 @@ public final class ModNetwork {
   CHANNEL.send(net.minecraftforge.network.PacketDistributor.TRACKING_ENTITY_AND_SELF.with(()->target),
    new FxPacket(FX_ARMOR_BREAK,target.getId(),ticks));
  }
+ /** A charged Morning Star smash landed on a surface here: shown to everyone within 48 blocks. */
+ public static void morningSmash(net.minecraft.server.level.ServerLevel level,net.minecraft.world.phys.Vec3 p,net.minecraft.core.Direction face,double radius,int quarters){
+  CHANNEL.send(net.minecraftforge.network.PacketDistributor.NEAR.with(()->new net.minecraftforge.network.PacketDistributor.TargetPoint(p.x,p.y,p.z,48.0D,level.dimension())),
+   new SmashPacket(p.x,p.y,p.z,face,(float)radius,(byte)quarters));
+ }
+ private record SmashPacket(double x,double y,double z,net.minecraft.core.Direction face,float radius,byte quarters){}
  private record FxPacket(byte type,int entityId,int ticks){}
  public static void send(byte action,boolean active){CHANNEL.sendToServer(new ControlPacket(action,active));}
  private record ControlPacket(byte action,boolean active){}

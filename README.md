@@ -99,7 +99,7 @@ Generated on first launch: `config/nanonaitors_arsenal-common.toml`.
 
 Client options (`config/nanonaitors_arsenal-client.toml`, each player sets their own,
 applied immediately): `animations.weaponPoses`, `animations.attackSpeedSwings`,
-`animations.chainMaterialColors` (off: iron chains, red for Living/Sentient), `morningStar.landingMarker` and
+`animations.chainMaterialColors` (off: iron chains, red for Living/Sentient), `morningStar.starImprint` (the star a smash leaves in the ground or wall) and
 `sounds.volume` (0 to 2) for Arsenal's own sounds.
 
 Custom materials (`config/nanonaitors_arsenal-materials.toml`): up to eight of your

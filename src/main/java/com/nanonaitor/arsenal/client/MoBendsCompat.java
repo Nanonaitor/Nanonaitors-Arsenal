@@ -38,7 +38,7 @@ public final class MoBendsCompat {
                 if(adopt==null)throw new NoSuchMethodException("ModCompatManager.adoptPlayerPoseIf");
             }
             adopt.invoke(null,currentEntity.invoke(null),mutator,currentModel.invoke(null),(Predicate<LivingEntity>)MoBendsCompat::posing);
-        } catch(ReflectiveOperationException | LinkageError | ClassCastException error){
+        } catch(ReflectiveOperationException | LinkageError | RuntimeException error){
             // Another Mo' Bends version: keep rendering, only without Arsenal's poses.
             failed=true;
             com.mojang.logging.LogUtils.getLogger().warn("Arsenal cannot hand its weapon poses to this Mo' Bends version; Mo' Bends animations will replace them",error);

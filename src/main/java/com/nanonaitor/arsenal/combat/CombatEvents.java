@@ -1064,7 +1064,7 @@ public final class CombatEvents {
             SmashImpact impact = smashImpact(player, reach, quarters, luna);
             targets.addAll(impact.targets);
             if (impact.kind == SmashImpact.AIR) scale *= 0.75F;
-            smashEffects(level, player, impact);
+            smashEffects(level, player, impact, quarters);
         } else {
             targets.addAll(classicSweep(player, reach, quarters, luna));
             classicSweepEffects(level, player, reach, quarters, luna);
@@ -1107,14 +1107,13 @@ public final class CombatEvents {
         public final int kind;
         public final Vec3 point;
         public final double radius;
-        public final BlockState block;
-        /** The struck face (UP for enemies and open air), and where its marker lies: on the face, or at the enemy's feet. */
+        /** The struck block, or null for enemies and open air. */
+        public final net.minecraft.core.BlockPos pos;
+        /** The struck face (UP for enemies and open air). */
         public final net.minecraft.core.Direction face;
-        public final Vec3 marker;
         public final List<LivingEntity> targets = new ArrayList<>();
-        SmashImpact(int kind, Vec3 point, double radius, BlockState block, net.minecraft.core.Direction face, Vec3 marker) {
-            this.kind = kind; this.point = point; this.radius = radius; this.block = block;
-            this.face = face; this.marker = marker;
+        SmashImpact(int kind, Vec3 point, double radius, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction face) {
+            this.kind = kind; this.point = point; this.radius = radius; this.pos = pos; this.face = face;
         }
     }
 
@@ -1129,17 +1128,14 @@ public final class CombatEvents {
         double radius = (1.0D + 2.0D * quarters / 4.0D) * (1.0D + .25D * luna);
         SmashImpact impact;
         if (aimed != null) {
-            Vec3 center = aimed.getBoundingBox().getCenter();
-            impact = new SmashImpact(SmashImpact.ENTITY, center, radius, null, net.minecraft.core.Direction.UP,
-                new Vec3(center.x, aimed.getBoundingBox().minY + 0.02D, center.z));
+            impact = new SmashImpact(SmashImpact.ENTITY, aimed.getBoundingBox().getCenter(), radius, null,
+                net.minecraft.core.Direction.UP);
         } else if (onBlock) {
             // Slightly in front of the struck face, so the blast is not inside the block.
-            var face = blockHit.getDirection();
             impact = new SmashImpact(SmashImpact.BLOCK, blockHit.getLocation().subtract(look.scale(0.15D)), radius,
-                level.getBlockState(blockHit.getBlockPos()), face,
-                blockHit.getLocation().add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.02D)));
+                blockHit.getBlockPos(), blockHit.getDirection());
         } else {
-            impact = new SmashImpact(SmashImpact.AIR, far, radius * 0.6D, null, net.minecraft.core.Direction.UP, far);
+            impact = new SmashImpact(SmashImpact.AIR, far, radius * 0.6D, null, net.minecraft.core.Direction.UP);
         }
         double r = impact.radius;
         Vec3 p = impact.point;
@@ -1237,24 +1233,33 @@ public final class CombatEvents {
             net.minecraft.world.level.ClipContext.Fluid.NONE, source)).getType() == net.minecraft.world.phys.HitResult.Type.MISS;
     }
 
-    /** Smash effects: a sweep burst and crits at the impact; a ground or wall slam kicks up the block's dust. */
-    private static void smashEffects(ServerLevel level, ServerPlayer player, SmashImpact impact) {
+    /**
+     * Smash effects. On a surface (the aimed block, or the ground under an aimed
+     * enemy) nearby clients draw the debris wave and star imprint, with the
+     * block's own break sound and a thud. In open air: a plain swing puff.
+     */
+    private static void smashEffects(ServerLevel level, ServerPlayer player, SmashImpact impact, int quarters) {
         Vec3 p = impact.point;
-        level.sendParticles(ParticleTypes.SWEEP_ATTACK, p.x, p.y, p.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-        int ring = (int)Math.ceil(impact.radius * 6.0D);
-        for (int i = 0; i < ring; i++) {
-            double a = i * Math.PI * 2.0D / ring;
-            level.sendParticles(ParticleTypes.CRIT, p.x + Math.cos(a) * impact.radius, p.y,
-                p.z + Math.sin(a) * impact.radius, 1, 0.0D, 0.05D, 0.0D, 0.05D);
+        net.minecraft.core.BlockPos struck = null;
+        if (impact.kind == SmashImpact.BLOCK) {
+            struck = impact.pos;
+        } else if (impact.kind == SmashImpact.ENTITY) {
+            var ground = level.clip(new net.minecraft.world.level.ClipContext(p, p.subtract(0.0D, 3.0D, 0.0D),
+                net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, player));
+            if (ground.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK
+                && ground.getDirection() == net.minecraft.core.Direction.UP) {
+                p = ground.getLocation();
+                struck = ground.getBlockPos();
+            }
         }
-        if (impact.kind == SmashImpact.BLOCK && impact.block != null && !impact.block.isAir()
-            && impact.block.getRenderShape() != net.minecraft.world.level.block.RenderShape.INVISIBLE) {
-            level.sendParticles(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, impact.block),
-                p.x, p.y, p.z, 24, impact.radius * 0.35D, 0.1D, impact.radius * 0.35D, 0.15D);
-            var sound = impact.block.getSoundType(level, net.minecraft.core.BlockPos.containing(p), player);
-            level.playSound(null, p.x, p.y, p.z, sound.getBreakSound(), SoundSource.PLAYERS, 1.0F, sound.getPitch() * 0.6F);
-            level.playSound(null, p.x, p.y, p.z, SoundEvents.GENERIC_BIG_FALL, SoundSource.PLAYERS, 0.9F, 0.7F);
+        if (struck == null) {
+            level.sendParticles(ParticleTypes.SWEEP_ATTACK, p.x, p.y, p.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+            return;
         }
+        com.nanonaitor.arsenal.network.ModNetwork.morningSmash(level, p, impact.face, impact.radius, quarters);
+        var sound = level.getBlockState(struck).getSoundType(level, struck, player);
+        level.playSound(null, p.x, p.y, p.z, sound.getBreakSound(), SoundSource.PLAYERS, 1.0F, sound.getPitch() * 0.6F);
+        level.playSound(null, p.x, p.y, p.z, SoundEvents.GENERIC_BIG_FALL, SoundSource.PLAYERS, 0.9F, 0.7F);
     }
 
     private static void applyMorningStarFracture(ServerLevel level, LivingEntity target,

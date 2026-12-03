@@ -23,7 +23,7 @@ public abstract class DragonforgeCarryOverMixin {
 
     @Inject(method = "smeltItem", at = @At("HEAD"), require = 0, remap = false)
     private void arsenal$rememberInput(CallbackInfo ci) {
-        Container forge = (Container)(Object)this;
+        if (!((Object)this instanceof Container forge)) return;
         ItemStack input = forge.getItem(0);
         arsenal$input = input.getItem() instanceof ArsenalWeaponItem && forge.getItem(2).isEmpty()
             ? input.copy() : ItemStack.EMPTY;

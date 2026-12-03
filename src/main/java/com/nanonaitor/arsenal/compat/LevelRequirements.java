@@ -83,13 +83,13 @@ public final class LevelRequirements {
                 var type=Class.forName(installed().capabilityClass);
                 getCapability=type.getMethod("get",Player.class);
                 getLevel=type.getMethod("getAptitudeLevel",String.class);
-            } catch(ReflectiveOperationException|LinkageError error) { logFailure(error); }
+            } catch(ReflectiveOperationException|LinkageError|RuntimeException error) { logFailure(error); }
         }
         if(failed)return -1;
         try {
             Object data=getCapability.invoke(null,player);
             return data==null?-1:((Number)getLevel.invoke(data,installed().aptitude)).intValue();
-        } catch(ReflectiveOperationException|LinkageError error) {logFailure(error);return -1;}
+        } catch(ReflectiveOperationException|LinkageError|RuntimeException error) {logFailure(error);return -1;}
     }
     private static void logFailure(Throwable error) {
         if(!failed)com.mojang.logging.LogUtils.getLogger().error("Arsenal cannot read the "+aptitudeName()+" level; requirement checks fail closed. Disable integration in {} to bypass.",FILE,error);

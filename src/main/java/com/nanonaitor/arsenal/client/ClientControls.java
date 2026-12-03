@@ -78,6 +78,7 @@ public final class ClientControls {
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOW,
             ArsenalSoundVolume::onPlay);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(ArsenalClientFx::shake);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(MorningSmashFx::tick);
         // Leaving a server drops its combat settings; the next one sends its own.
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
             (net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingOut e) ->
@@ -706,15 +707,6 @@ public final class ClientControls {
     public static boolean morningStarCharging() { return morningStarCharging || debugMorningCharge >= 0.0F; }
     /** Capture tool only: a fixed charge (-1 = off). */
     public static float debugMorningCharge = -1.0F;
-
-    /** Charge quarters a release now would have: -1 when not charging, 0 inside the tap window. */
-    public static int morningStarQuarters(long now) {
-        var player = Minecraft.getInstance().player;
-        if (debugMorningCharge >= 0.0F) return debugMorningCharge < 0.25F ? 0 : Math.min(4, (int)(debugMorningCharge * 4.0F));
-        if (!morningStarCharging || morningStarStarted == Long.MIN_VALUE || player == null) return -1;
-        return com.nanonaitor.arsenal.combat.CombatEvents.morningStarQuarters(Math.max(0L, now - morningStarStarted),
-            com.nanonaitor.arsenal.combat.CombatEvents.morningStarChargeTicks(player.getMainHandItem(), player));
-    }
 
     public static float morningStarChargeProgress(long now) {
         return morningStarChargeProgress(now, Minecraft.getInstance().getFrameTime());
