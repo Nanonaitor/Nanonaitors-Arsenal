@@ -9,8 +9,11 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Runs around setupAnim (after animation-mod callbacks), before body and held items draw. */
-@Mixin(LivingEntityRenderer.class)
+/**
+ * Runs around setupAnim, before body and held items draw. The low priority puts it ahead of
+ * Figura, which records the arm angles at this same point for its avatars to follow.
+ */
+@Mixin(value=LivingEntityRenderer.class,priority=900)
 public abstract class AbilityPoseMixin {
     @Inject(method="render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
         at=@At(value="INVOKE",target="Lnet/minecraft/client/model/EntityModel;setupAnim(Lnet/minecraft/world/entity/Entity;FFFFF)V",shift=At.Shift.BEFORE))
