@@ -3,7 +3,7 @@
 Nanonaitor's Arsenal is a weapon mod built around specialized weapons with special mechanics each.
 
 Note the main Branch is for Minecraft 26.1.2. Check other branches for other versions.
-Currently, Minecraft 1.12.2 is planned for a future port/update.
+Minecraft 1.12.2 and 1.20.1 versions are in the `mc-1.12.2` and `mc-1.20.1` branches.
 
 ## Included equipment
 
