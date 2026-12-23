@@ -24,7 +24,8 @@ public final class WorldEquipmentCompat {
         WeaponKind.BLADE_STAFF,WeaponKind.CLAWS,WeaponKind.FLAIL,WeaponKind.BATTERING_RAM,WeaponKind.BALL_AND_CHAIN);
 
     public static void onEntityJoin(EntityJoinLevelEvent event){
-        if(event.getLevel().isClientSide || !ArsenalConfig.MOB_EQUIPMENT.get() || !(event.getEntity() instanceof Mob mob))return;
+        // Newly spawned mobs only: a mob loaded with its chunk already had its roll.
+        if(event.getLevel().isClientSide || event.loadedFromDisk() || !ArsenalConfig.MOB_EQUIPMENT.get() || !(event.getEntity() instanceof Mob mob))return;
         equip(mob,ArsenalConfig.MOB_REPLACEMENT_CHANCE.get());
     }
 

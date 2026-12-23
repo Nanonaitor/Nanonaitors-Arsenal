@@ -24,7 +24,6 @@ Install Arsenal on both client and server for multiplayer.
 
 #### Fixes
 
-- Figura avatars now follow Arsenal's weapon poses. Before, an avatar kept its normal arms while you held or swung an Arsenal weapon.
 
 Nothing else changed: weapons, balance and settings are the same as 0.1.13.
 

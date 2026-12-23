@@ -51,11 +51,6 @@ Umbrium tiers and the Blade Staff (`nanonaitors_arsenal:tag_smelting` takes a ta
 as 1.12.2 used the ore dictionary), the JEI hiding rules (`compat/jei`), and Talents as a
 second level-requirement backend.
 
-## 0.1.14: Figura
-
-`AbilityPoseMixin` has priority 900 so its arm poses are set before Figura records the
-vanilla model for its avatars. 1.20.1 only; level with 1.12.2 2.0.37.
-
 ## 0.1.13: 1.12.2 2.0.34 to 2.0.37
 
 Ported: the new Ball and Chain controls, the Morning Star's doubled full charge, the Blade
