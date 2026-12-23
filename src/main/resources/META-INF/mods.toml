@@ -5,6 +5,7 @@ license="All Rights Reserved"
 [[mods]]
 modId="nanonaitors_arsenal"
 version="${version}"
+logoFile="assets/nanonaitors_arsenal/logo.png"
 displayName="Nanonaitor's Arsenal"
 authors="Nanonaitor"
 description='''Specialized weapons with distinct combat roles, plus the Sun-War Bulwark.'''

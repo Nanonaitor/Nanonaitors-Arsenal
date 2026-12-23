@@ -1,5 +1,6 @@
 package com.nanonaitor.arsenal.item;
 
+import com.nanonaitor.arsenal.Text;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -57,7 +58,7 @@ public class ArsenalWeaponItem extends net.minecraft.world.item.SwordItem {
         if (!tier.custom()) return super.getName(stack);
         String key = "item.nanonaitors_arsenal." + kind.id + "_iron";
         String iron = net.minecraft.locale.Language.getInstance().getOrDefault(key);
-        if (!iron.equals(key)) return Component.literal(iron.replace("Iron", tier.displayName()));
+        if (!iron.equals(key)) return Component.literal(iron.replace("Iron", tier.displayName()).replace("hierro", tier.displayName()));
         // No lang file (dedicated server): "Amethyst Ball And Chain".
         StringBuilder name = new StringBuilder(tier.displayName());
         for (String word : kind.id.split("_")) name.append(' ').append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
@@ -172,80 +173,77 @@ public class ArsenalWeaponItem extends net.minecraft.world.item.SwordItem {
         });
         if(!expanded)return;
         int detailStart=lines.size();
-        lines.add(Component.literal(summary()));
+        lines.add(Text.of(summary()));
         switch (kind) {
             case MORNING_STAR -> {
-                lines.add(Component.literal(com.nanonaitor.arsenal.combat.CombatEvents.aimedSmash()
+                lines.add(Text.of(com.nanonaitor.arsenal.combat.CombatEvents.aimedSmash()
                     ? "The smash lands where you look: on a foe, the ground or a wall."
                     : "The smash sweeps a wide arc in front of you.").withStyle(ChatFormatting.GOLD));
-                lines.add(Component.literal("Charge increases damage and blast size; a full charge doubles damage.").withStyle(ChatFormatting.GOLD));
-                lines.add(Component.literal("Full charge: Armor Fracture and 20% Stun chance.").withStyle(ChatFormatting.YELLOW));
-                lines.add(Component.literal("Caps at " + tier.fractureCap + " stacks; 30 secs on mobs, 10 secs on players.").withStyle(ChatFormatting.GRAY));
+                lines.add(Text.of("Charge increases damage and blast size; a full charge doubles damage.").withStyle(ChatFormatting.GOLD));
+                lines.add(Text.of("Full charge: Armor Fracture and 20% Stun chance.").withStyle(ChatFormatting.YELLOW));
+                lines.add(Text.of("Caps at %s stacks; 30 secs on mobs, 10 secs on players.", tier.fractureCap).withStyle(ChatFormatting.GRAY));
             }
             case SCIMITAR -> {
-                lines.add(Component.literal("Blocking an attack empowers your next hit or bash (x"
-                    + com.nanonaitor.arsenal.config.SyncedConfig.get("counterMultiplier", com.nanonaitor.arsenal.config.ArsenalConfig.SCIMITAR_COUNTER_MULTIPLIER) + ", "
-                    + com.nanonaitor.arsenal.config.SyncedConfig.get("counterSeconds", com.nanonaitor.arsenal.config.ArsenalConfig.SCIMITAR_COUNTER_SECONDS) + " secs).")
+                lines.add(Text.of("Blocking an attack empowers your next hit or bash (x%s, %s secs).",
+                    com.nanonaitor.arsenal.config.SyncedConfig.get("counterMultiplier", com.nanonaitor.arsenal.config.ArsenalConfig.SCIMITAR_COUNTER_MULTIPLIER),
+                    com.nanonaitor.arsenal.config.SyncedConfig.get("counterSeconds", com.nanonaitor.arsenal.config.ArsenalConfig.SCIMITAR_COUNTER_SECONDS))
                     .withStyle(ChatFormatting.DARK_PURPLE));
-                lines.add(Component.literal("Can attack from either hand; dual wield to auto-alternate.")
+                lines.add(Text.of("Can attack from either hand; dual wield to auto-alternate.")
                     .withStyle(ChatFormatting.GOLD));
-                lines.add(Component.literal("Dual wield and use to cross-guard.")
+                lines.add(Text.of("Dual wield and use to cross-guard.")
                     .withStyle(ChatFormatting.GRAY));
-                lines.add(Component.literal("Attack while cross-guarding to bash with both blades."));
-                lines.add(Component.literal("Bash combines both weapons' damage; 1.5 sec cooldown."));
-                lines.add(Component.literal("Release Attack before another bash. Shield break disables guard."));
+                lines.add(Text.of("Attack while cross-guarding to bash with both blades."));
+                lines.add(Text.of("Bash combines both weapons' damage; 1.5 sec cooldown."));
+                lines.add(Text.of("Release Attack before another bash. Shield break disables guard."));
             }
             case CLAWS -> {
-                lines.add(Component.literal("Fully charged paired hits pierce invulnerability, at most once per 4 ticks per target.")
+                lines.add(Text.of("Fully charged paired hits pierce invulnerability, at most once per 4 ticks per target.")
                     .withStyle(ChatFormatting.GRAY));
             }
-            case LINKED_CLAWS -> lines.add(Component.literal("Linked to the matching main-hand claws.").withStyle(ChatFormatting.DARK_GRAY));
+            case LINKED_CLAWS -> lines.add(Text.of("Linked to the matching main-hand claws.").withStyle(ChatFormatting.DARK_GRAY));
             case FLAIL -> {
             }
             case BATTERING_RAM -> {
-                lines.add(Component.literal("Entity damage uses the attack charge present when the ram begins.").withStyle(ChatFormatting.YELLOW));
+                lines.add(Text.of("Entity damage uses the attack charge present when the ram begins.").withStyle(ChatFormatting.YELLOW));
                 if(com.nanonaitor.arsenal.config.SyncedConfig.get("ramBreakBlocks",com.nanonaitor.arsenal.config.ArsenalConfig.RAM_BREAK_BLOCKS))
-                lines.add(Component.literal(switch (tier.baseline()) {
+                lines.add(Text.of(switch (tier.baseline()) {
                     case WOOD -> "Breaks soft terrain, foliage, wool and glass.";
                     case STONE, COPPER, GOLD -> "Also breaks planks and constructed wooden blocks.";
                     case IRON -> "Also breaks logs, cobble, clay, concrete and brickwork.";
                     case DIAMOND -> "Also breaks common stone, deepslate and masonry.";
-                    default -> "Breaks terrain through material tier " + tier.ramBreakLevel + ".";
-                }).withStyle(ChatFormatting.GRAY));
+                    default -> "Breaks terrain through material tier %s.";
+                }, tier.baseline().ordinal() > WeaponTier.DIAMOND.ordinal() ? new Object[] {tier.ramBreakLevel} : new Object[0]).withStyle(ChatFormatting.GRAY));
             }
             case BALL_AND_CHAIN -> {
-                lines.add(Component.literal(com.nanonaitor.arsenal.config.SyncedConfig.get("ballSpinBlocks",
+                lines.add(Text.of(com.nanonaitor.arsenal.config.SyncedConfig.get("ballSpinBlocks",
                     com.nanonaitor.arsenal.config.ArsenalConfig.BALL_SPIN_BLOCKS)
                     ? "Hold use to spin it: charges damage, blocks attacks."
                     : "Hold use to spin it: charges damage.").withStyle(ChatFormatting.AQUA));
-                lines.add(Component.literal("Spin charges: x1, x1.5, x2 damage and farther throws.").withStyle(ChatFormatting.GRAY));
-                lines.add(Component.literal("3 charges: " + tier.armorPiercePercent() + "% armor piercing.")
+                lines.add(Text.of("Spin charges: x1, x1.5, x2 damage and farther throws.").withStyle(ChatFormatting.GRAY));
+                lines.add(Text.of("3 charges: %s%% armor piercing.", tier.armorPiercePercent())
                     .withStyle(ChatFormatting.GOLD));
-                lines.add(Component.literal("Smashes projectiles in its path.").withStyle(ChatFormatting.GRAY));
-                lines.add(Component.literal("Spinning needs an empty offhand.").withStyle(ChatFormatting.DARK_RED));
+                lines.add(Text.of("Smashes projectiles in its path.").withStyle(ChatFormatting.GRAY));
+                lines.add(Text.of("Spinning needs an empty offhand.").withStyle(ChatFormatting.DARK_RED));
             }
             case BLADE_STAFF -> {
-                lines.add(Component.literal("Normal attacks use the game's regular attack controls.").withStyle(ChatFormatting.YELLOW));
-                lines.add(Component.literal("Melee hits damage other enemies within "
-                    + ("sentient".equals(tier.id) ? "3" : "2")
-                    + " blocks of the target.").withStyle(ChatFormatting.GOLD));
-                lines.add(Component.literal("Use to spin for 1 sec and reflect incoming damage before armor.").withStyle(ChatFormatting.AQUA));
-                lines.add(Component.literal(bladeStaffReflectionDescription()).withStyle(ChatFormatting.AQUA));
-                lines.add(Component.literal("Reflection also returns harmful effects delivered by the attack.").withStyle(ChatFormatting.DARK_PURPLE));
-                lines.add(Component.literal("Reflected non-melee attacks Stun their attacker for 1 sec.").withStyle(ChatFormatting.DARK_PURPLE));
-                lines.add(Component.literal("Missed reflection: 3 sec cooldown; successful reflection: 0.5 sec.").withStyle(ChatFormatting.GRAY));
-                lines.add(Component.literal("An occupied offhand disables reflection.").withStyle(ChatFormatting.DARK_RED));
+                lines.add(Text.of("Normal attacks use the game's regular attack controls.").withStyle(ChatFormatting.YELLOW));
+                lines.add(Text.of("Melee hits damage other enemies within %s blocks of the target.", "sentient".equals(tier.id) ? "3" : "2").withStyle(ChatFormatting.GOLD));
+                lines.add(Text.of("Use to spin for 1 sec and reflect incoming damage before armor.").withStyle(ChatFormatting.AQUA));
+                lines.add(bladeStaffReflectionDescription().withStyle(ChatFormatting.AQUA));
+                lines.add(Text.of("Reflection also returns harmful effects delivered by the attack.").withStyle(ChatFormatting.DARK_PURPLE));
+                lines.add(Text.of("Reflected non-melee attacks Stun their attacker for 1 sec.").withStyle(ChatFormatting.DARK_PURPLE));
+                lines.add(Text.of("Missed reflection: 3 sec cooldown; successful reflection: 0.5 sec.").withStyle(ChatFormatting.GRAY));
+                lines.add(Text.of("An occupied offhand disables reflection.").withStyle(ChatFormatting.DARK_RED));
             }
         }
         WeaponTooltipLayout.details(lines,detailStart);
     }
-    private String bladeStaffReflectionDescription() {
+    private net.minecraft.network.chat.MutableComponent bladeStaffReflectionDescription() {
         return switch (tier) {
-            case WOOD -> "Reflects a flat 1 damage per incoming hit.";
-            case SILVER -> "Reflects 50% damage, or 200% against undead enemies.";
-            case GOLD -> "Reflects 50% damage, or 100% with matching gold armor.";
-            default -> "Reflects " + Math.round(tier.reflectionMultiplier() * 100.0F)
-                + "% of incoming combat damage.";
+            case WOOD -> Text.of("Reflects a flat 1 damage per incoming hit.");
+            case SILVER -> Text.of("Reflects 50% damage, or 200% against undead enemies.");
+            case GOLD -> Text.of("Reflects 50% damage, or 100% with matching gold armor.");
+            default -> Text.of("Reflects %s%% of incoming combat damage.", Math.round(tier.reflectionMultiplier() * 100.0F));
         };
     }
     private String summary() {

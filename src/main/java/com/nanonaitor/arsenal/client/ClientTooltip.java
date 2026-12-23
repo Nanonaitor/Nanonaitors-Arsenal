@@ -32,8 +32,8 @@ public final class ClientTooltip {
                 if(net.minecraft.client.resources.language.I18n.exists(key))explanation=net.minecraft.client.resources.language.I18n.get(key);
             } else if(entry.getKey()==net.minecraft.world.item.enchantment.Enchantments.KNOCKBACK
                 && stack.getItem() instanceof com.nanonaitor.arsenal.item.ArsenalWeaponItem weapon){
-                if(weapon.kind()==com.nanonaitor.arsenal.item.WeaponKind.BALL_AND_CHAIN)explanation="Also shoves back melee attackers you block while spinning it.";
-                if(weapon.kind()==com.nanonaitor.arsenal.item.WeaponKind.BATTERING_RAM)explanation="Adds to the ram's own push, on normal and charge hits.";
+                if(weapon.kind()==com.nanonaitor.arsenal.item.WeaponKind.BALL_AND_CHAIN)explanation=com.nanonaitor.arsenal.Text.of("Also shoves back melee attackers you block while spinning it.").getString();
+                if(weapon.kind()==com.nanonaitor.arsenal.item.WeaponKind.BATTERING_RAM)explanation=com.nanonaitor.arsenal.Text.of("Adds to the ram's own push, on normal and charge hits.").getString();
             }
             if(explanation==null)continue;
             String name=entry.getKey().getFullname(entry.getValue()).getString();

@@ -1,5 +1,6 @@
 package com.nanonaitor.arsenal.item;
 
+import com.nanonaitor.arsenal.Text;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -79,23 +80,23 @@ public final class ArsenalShieldItem extends ShieldItem {
         if(!expanded)return;
         int detailStart=lines.size();
         if (type == Type.TARTSY) {
-            lines.add(Component.literal("One-handed spiked assault shield.").withStyle(ChatFormatting.GOLD));
-            lines.add(Component.literal("Negates any one hit, then disables for 4 secs.").withStyle(ChatFormatting.AQUA));
-            lines.add(Component.literal("Attack while guarding to charge forward.").withStyle(ChatFormatting.BLUE));
-            lines.add(Component.literal("Dash: 1 sec immunity, 2 damage and Stunned for 1 sec.").withStyle(ChatFormatting.DARK_PURPLE));
-            lines.add(Component.literal("A confirmed dash hit primes one guaranteed critical.").withStyle(ChatFormatting.RED));
+            lines.add(Text.of("One-handed spiked assault shield.").withStyle(ChatFormatting.GOLD));
+            lines.add(Text.of("Negates any one hit, then disables for 4 secs.").withStyle(ChatFormatting.AQUA));
+            lines.add(Text.of("Attack while guarding to charge forward.").withStyle(ChatFormatting.BLUE));
+            lines.add(Text.of("Dash: 1 sec immunity, 2 damage and Stunned for 1 sec.").withStyle(ChatFormatting.DARK_PURPLE));
+            lines.add(Text.of("A confirmed dash hit primes one guaranteed critical.").withStyle(ChatFormatting.RED));
             WeaponTooltipLayout.details(lines,detailStart);
             return;
         }
-        lines.add(Component.literal("Extremely durable, two-handed bulwark; 15% passive damage reduction.").withStyle(ChatFormatting.GOLD));
-        lines.add(Component.literal("Can shield all directed attacks from any direction.").withStyle(ChatFormatting.AQUA));
-        lines.add(Component.literal("Bash: full 1 + armor points. Normal attacks still scale with charge.").withStyle(ChatFormatting.RED));
-        lines.add(Component.literal("Guard Strain: 25 hits disable guard for 3 secs; loses 1 point/sec.").withStyle(ChatFormatting.YELLOW));
-        lines.add(Component.literal("Wait about 4 secs between attacks for full damage.").withStyle(ChatFormatting.YELLOW));
-        lines.add(Component.literal("40% slower while carried; 75% slower while guarding.").withStyle(ChatFormatting.GRAY));
-        lines.add(Component.literal("Guarding requires the opposite hand to be empty.").withStyle(ChatFormatting.DARK_RED));
-        lines.add(Component.literal("An occupied opposite hand halves attack speed.").withStyle(ChatFormatting.DARK_RED));
-        lines.add(Component.literal("Does not stop environmental hazards.").withStyle(ChatFormatting.DARK_GRAY));
+        lines.add(Text.of("Extremely durable, two-handed bulwark; 15% passive damage reduction.").withStyle(ChatFormatting.GOLD));
+        lines.add(Text.of("Can shield all directed attacks from any direction.").withStyle(ChatFormatting.AQUA));
+        lines.add(Text.of("Bash: full 1 + armor points. Normal attacks still scale with charge.").withStyle(ChatFormatting.RED));
+        lines.add(Text.of("Guard Strain: 25 hits disable guard for 3 secs; loses 1 point/sec.").withStyle(ChatFormatting.YELLOW));
+        lines.add(Text.of("Wait about 4 secs between attacks for full damage.").withStyle(ChatFormatting.YELLOW));
+        lines.add(Text.of("40% slower while carried; 75% slower while guarding.").withStyle(ChatFormatting.GRAY));
+        lines.add(Text.of("Guarding requires the opposite hand to be empty.").withStyle(ChatFormatting.DARK_RED));
+        lines.add(Text.of("An occupied opposite hand halves attack speed.").withStyle(ChatFormatting.DARK_RED));
+        lines.add(Text.of("Does not stop environmental hazards.").withStyle(ChatFormatting.DARK_GRAY));
         WeaponTooltipLayout.details(lines,detailStart);
     }
     private static ItemStack stackFor(Player player, InteractionHand hand) { return player.getItemInHand(hand); }

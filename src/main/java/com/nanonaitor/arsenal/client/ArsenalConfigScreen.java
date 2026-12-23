@@ -1,6 +1,7 @@
 package com.nanonaitor.arsenal.client;
 
 import com.electronwill.nightconfig.core.UnmodifiableConfig;
+import com.nanonaitor.arsenal.Text;
 import com.nanonaitor.arsenal.compat.LevelRequirements;
 import com.nanonaitor.arsenal.config.ArsenalClientConfig;
 import com.nanonaitor.arsenal.config.ArsenalConfig;
@@ -76,7 +77,7 @@ final class ArsenalConfigScreen extends Screen {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partial);
         graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
-        graphics.drawCenteredString(font, Component.literal(page.hint).withStyle(ChatFormatting.GRAY), width / 2, 20, 0xFFFFFF);
+        graphics.drawCenteredString(font, Text.of(page.hint).withStyle(ChatFormatting.GRAY), width / 2, 20, 0xFFFFFF);
         Row row = list.hovered(mouseX, mouseY);
         if (row != null && !row.hint.getString().isEmpty()) setTooltipForNextRenderPass(Tooltip.splitTooltip(minecraft, row.hint));
     }
@@ -105,7 +106,7 @@ final class ArsenalConfigScreen extends Screen {
                 label = null;
                 hint = Component.empty();
                 widget = Button.builder(sub.title, b -> minecraft.setScreen(new ArsenalConfigScreen(ArsenalConfigScreen.this, sub)))
-                    .tooltip(sub.hint.isEmpty() ? null : Tooltip.create(Component.literal(sub.hint))).bounds(0, 0, 240, 20).build();
+                    .tooltip(sub.hint.isEmpty() ? null : Tooltip.create(Text.of(sub.hint))).bounds(0, 0, 240, 20).build();
                 reset = null;
                 return;
             }
@@ -114,7 +115,7 @@ final class ArsenalConfigScreen extends Screen {
             var rule = option.rule();
             label = option.label;
             String comment = rule.getComment() == null ? "" : rule.getComment();
-            hint = Component.literal(rule.getDefault() instanceof List ? comment + "\nSeparate entries with ;" : comment);
+            hint = rule.getDefault() instanceof List ? Component.literal(comment + "\n").append(Text.of("Separate entries with ;")) : Component.literal(comment);
             if (rule.getDefault() instanceof Boolean) {
                 widget = Button.builder(onOff(value.get()), b -> {
                     value.set(!(Boolean)value.get());

@@ -9,7 +9,7 @@ public final class RequirementTooltip {
     public static void append(List<Component> lines,int required,int current) {
         if(required<=0)return;
         lines.add(Component.empty());
-        lines.add(Component.literal("Requirements:").withStyle(ChatFormatting.DARK_PURPLE));
+        lines.add(com.nanonaitor.arsenal.Text.of("Requirements:").withStyle(ChatFormatting.DARK_PURPLE));
         lines.add(Component.literal(" - "+LevelRequirements.aptitudeName()+": ").withStyle(ChatFormatting.WHITE)
             .append(Component.literal(Integer.toString(required)).withStyle(
                 LevelRequirements.meets(current,required)?ChatFormatting.GREEN:ChatFormatting.RED)));

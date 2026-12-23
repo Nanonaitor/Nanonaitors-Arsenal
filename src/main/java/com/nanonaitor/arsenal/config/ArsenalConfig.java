@@ -22,7 +22,7 @@ public final class ArsenalConfig {
     public static final java.util.Map<String,ForgeConfigSpec.ConfigValue<java.util.List<? extends String>>> EFFECTS=new java.util.LinkedHashMap<>();
     /** Per weapon id: multipliers on its own damage and attack speed. */
     public static final java.util.Map<String,ForgeConfigSpec.DoubleValue> DAMAGE=new java.util.LinkedHashMap<>(), SPEED=new java.util.LinkedHashMap<>();
-    public static final ForgeConfigSpec.BooleanValue BALL_SPIN_BLOCKS, RAM_BREAK_BLOCKS;
+    public static final ForgeConfigSpec.BooleanValue BALL_SPIN_BLOCKS, RAM_BREAK_BLOCKS, UNLOCK_RECIPES;
     public static final ForgeConfigSpec SPEC;
 
     private static final java.util.Map<String,String> ENCHANT_INFO=java.util.Map.of(
@@ -121,6 +121,8 @@ public final class ArsenalConfig {
         effect("livingBallAndChain","srparasites:debar@tier@10");
         for(String id:new String[]{"morning_star","scimitar","blade_staff","claws","flail","battering_ram","ball_and_chain"}) effect(id+"Extra");
         BUILDER.pop();
+        UNLOCK_RECIPES = BUILDER.comment("Give every player all Arsenal recipes in the vanilla recipe book when they join. Off: the book is left alone.")
+            .define("unlockRecipesInBook", false);
         SPEC = BUILDER.build();
     }
 
