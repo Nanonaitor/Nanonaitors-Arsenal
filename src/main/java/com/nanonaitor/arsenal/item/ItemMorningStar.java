@@ -1,5 +1,6 @@
 package com.nanonaitor.arsenal.item;
 
+import com.nanonaitor.arsenal.Text;
 import com.nanonaitor.arsenal.combat.MorningStarCombat;
 import com.nanonaitor.arsenal.client.ArsenalTooltip;
 import com.nanonaitor.arsenal.config.ArsenalConfig;
@@ -54,13 +55,13 @@ public final class ItemMorningStar extends ItemArsenalWeapon {
     public void addInformation(ItemStack stack, World world, List<String> tooltip, ITooltipFlag flag) {
         if (!ArsenalTooltip.begin(tooltip, TextFormatting.GOLD,
                 "Tap to hit; hold attack to charge a smash.")) return;
-        tooltip.add(TextFormatting.GRAY + (ArsenalConfig.morningStar.aimedSmash
+        tooltip.add(TextFormatting.GRAY + Text.of(ArsenalConfig.morningStar.aimedSmash
             ? "The smash lands where you look: on a foe, the ground or a wall."
             : "The smash sweeps a wide arc in front of you."));
-        tooltip.add(TextFormatting.GRAY + "Charge increases damage and blast size.");
+        tooltip.add(TextFormatting.GRAY + Text.of("Charge increases damage and blast size."));
         String effects = ConfiguredEffects.displayNames(combine(
             ArsenalConfig.morningStar.fractureEffects, ArsenalConfig.morningStar.stunEffects));
-        if (!effects.isEmpty()) tooltip.add(TextFormatting.GRAY + "Full charge applies: " + effects + ".");
+        if (!effects.isEmpty()) tooltip.add(TextFormatting.GRAY + Text.of("Full charge applies: %s.", effects));
     }
 
     private static String[] combine(String[] first, String[] second) {

@@ -1,5 +1,6 @@
 package com.nanonaitor.arsenal.item;
 
+import com.nanonaitor.arsenal.Text;
 import com.nanonaitor.arsenal.client.ArsenalTooltip;
 import java.util.List;
 import net.minecraft.client.util.ITooltipFlag;
@@ -49,15 +50,15 @@ public final class ItemBatteringRam extends ItemArsenalWeapon {
         if (!ArsenalTooltip.begin(tooltip, TextFormatting.GOLD,
                 "Hold right-click to charge forward.")) return;
         if (com.nanonaitor.arsenal.config.ArsenalConfig.batteringRam.breakBlocks)
-            tooltip.add(TextFormatting.GRAY + getBreakDescription());
-        tooltip.add(TextFormatting.RED + "Two-Handed");
+            tooltip.add(TextFormatting.GRAY + Text.of(getBreakDescription()));
+        tooltip.add(TextFormatting.RED + Text.of("Two-Handed"));
     }
 
     private String getBreakDescription() {
         int level = getTier().getRamBreakLevel();
         if (level <= 0) return "Breaks 3x3 soft soil.";
-        if (level == 1) return (getTier() == WeaponTier.GOLD ? "Fast; " : "")
-            + "breaks 3x3 soft soil and planks.";
+        if (level == 1) return getTier() == WeaponTier.GOLD ? "Fast; breaks 3x3 soft soil and planks."
+            : "Breaks 3x3 soft soil and planks.";
         if (level == 2) return "Breaks 3x3 soil, wood, clay, and cobblestone.";
         return "Breaks 3x3 soil, wood, clay, cobble, and stone.";
     }

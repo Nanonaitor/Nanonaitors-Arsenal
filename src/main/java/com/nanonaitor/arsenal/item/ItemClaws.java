@@ -1,5 +1,6 @@
 package com.nanonaitor.arsenal.item;
 
+import com.nanonaitor.arsenal.Text;
 import com.nanonaitor.arsenal.combat.ClawCombat;
 import com.nanonaitor.arsenal.client.ArsenalTooltip;
 import java.util.List;
@@ -55,8 +56,8 @@ public final class ItemClaws extends ItemArsenalWeapon {
     public void addInformation(ItemStack stack, World world, List<String> tooltip, ITooltipFlag flag) {
         if (!ArsenalTooltip.begin(tooltip, TextFormatting.GOLD,
                 "Automatically equips its paired offhand claw.")) return;
-        tooltip.add(TextFormatting.GRAY + "Hold attack to alternate strikes between both claws.");
-        tooltip.add(TextFormatting.RED + "A different offhand item disables paired abilities.");
+        tooltip.add(TextFormatting.GRAY + Text.of("Hold attack to alternate strikes between both claws."));
+        tooltip.add(TextFormatting.RED + Text.of("A different offhand item disables paired abilities."));
     }
 
 }

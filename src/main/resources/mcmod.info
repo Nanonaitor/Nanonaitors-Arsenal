@@ -9,7 +9,7 @@
     "updateUrl": "",
     "authorList": ["Nanonaitor"],
     "credits": "",
-    "logoFile": "",
+    "logoFile": "assets/nanonaitors_arsenal/logo.png",
     "screenshots": [],
     "dependencies": []
   }

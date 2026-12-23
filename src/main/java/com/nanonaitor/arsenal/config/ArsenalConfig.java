@@ -117,6 +117,8 @@ public final class ArsenalConfig {
         public double mobReplacementChance = 0.25D;
         @Config.Comment("If Socketed is installed, use its configured MOB_DROP socket roll for newly equipped Arsenal weapons. No effect without Socketed.")
         public boolean socketMobEquipment = true;
+        @Config.Comment("Give every player all Arsenal recipes in the vanilla recipe book when they join. Off: the book is left alone.")
+        public boolean unlockRecipesInBook = false;
     }
 
     public static final class Animations {

@@ -1,5 +1,6 @@
 package com.nanonaitor.arsenal.item;
 
+import com.nanonaitor.arsenal.Text;
 import com.nanonaitor.arsenal.client.ArsenalTooltip;
 import com.nanonaitor.arsenal.combat.DoubleBladedScimitarCombat;
 import com.nanonaitor.arsenal.compat.ReskillableCompat;
@@ -95,18 +96,17 @@ public final class ItemDoubleBladedScimitar extends ItemArsenalWeapon {
                 "Sweeps nearby enemies; right-click to reflect damage.")) return;
         tooltip.add(TextFormatting.GRAY + reflectionDescription());
         String effects = ConfiguredEffects.displayNames(ArsenalConfig.bladeStaff.reflectEffects);
-        if (!effects.isEmpty()) tooltip.add(TextFormatting.GRAY + "Reflected projectiles apply: " + effects + ".");
-        tooltip.add(TextFormatting.RED + "Two-Handed");
+        if (!effects.isEmpty()) tooltip.add(TextFormatting.GRAY + Text.of("Reflected projectiles apply: %s.", effects));
+        tooltip.add(TextFormatting.RED + Text.of("Two-Handed"));
     }
 
     private String reflectionDescription() {
         if (getTier() == WeaponTier.WOOD)
-            return "Reflects a flat 1 damage per incoming hit.";
+            return Text.of("Reflects a flat 1 damage per incoming hit.");
         if (getTier() == WeaponTier.SILVER)
-            return "Reflects 50% damage, or 200% against undead enemies.";
+            return Text.of("Reflects 50% damage, or 200% against undead enemies.");
         if (getTier() == WeaponTier.GOLD)
-            return "Reflects 50% damage, or 100% with matching gold armor.";
-        return "Reflects " + Math.round(getTier().getReflectionMultiplier() * 100.0F)
-            + "% of incoming combat damage.";
+            return Text.of("Reflects 50% damage, or 100% with matching gold armor.");
+        return Text.of("Reflects %s%% of incoming combat damage.", Math.round(getTier().getReflectionMultiplier() * 100.0F));
     }
 }

@@ -1,5 +1,6 @@
 package com.nanonaitor.arsenal.item;
 
+import com.nanonaitor.arsenal.Text;
 import com.nanonaitor.arsenal.NanonaitorsArsenal;
 import com.nanonaitor.arsenal.client.ArsenalTooltip;
 import java.util.List;
@@ -58,11 +59,11 @@ public final class ItemBallAndChain extends ItemArsenalWeapon {
                                ITooltipFlag flag) {
         if (!ArsenalTooltip.begin(tooltip, TextFormatting.GOLD,
                 "Hold attack to keep throwing.")) return;
-        tooltip.add(TextFormatting.GRAY + (com.nanonaitor.arsenal.config.ArsenalConfig.ballAndChain.spinBlocks
+        tooltip.add(TextFormatting.GRAY + Text.of(com.nanonaitor.arsenal.config.ArsenalConfig.ballAndChain.spinBlocks
             ? "Hold use to spin it: charges damage, blocks attacks."
             : "Hold use to spin it: charges damage."));
-        tooltip.add(TextFormatting.GRAY + "Smashes projectiles in its path.");
-        tooltip.add(TextFormatting.RED + "Two-Handed");
+        tooltip.add(TextFormatting.GRAY + Text.of("Smashes projectiles in its path."));
+        tooltip.add(TextFormatting.RED + Text.of("Two-Handed"));
     }
 
 }

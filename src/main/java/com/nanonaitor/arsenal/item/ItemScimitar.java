@@ -1,5 +1,6 @@
 package com.nanonaitor.arsenal.item;
 
+import com.nanonaitor.arsenal.Text;
 import com.nanonaitor.arsenal.combat.ScimitarCombat;
 import com.nanonaitor.arsenal.client.ArsenalTooltip;
 import com.nanonaitor.arsenal.config.ArsenalConfig;
@@ -83,10 +84,9 @@ public final class ItemScimitar extends ItemArsenalWeapon {
     public void addInformation(ItemStack stack, World world, List<String> tooltip, ITooltipFlag flag) {
         if (!ArsenalTooltip.begin(tooltip, TextFormatting.GOLD,
                 "Dual wield to alternate attacks and cross-guard.")) return;
-        tooltip.add(TextFormatting.GRAY + "Attack while guarding to shield bash.");
-        tooltip.add(TextFormatting.GRAY + "Blocking an attack empowers your next hit or bash (x"
-            + ArsenalConfig.scimitars.counterMultiplier + ").");
+        tooltip.add(TextFormatting.GRAY + Text.of("Attack while guarding to shield bash."));
+        tooltip.add(TextFormatting.GRAY + Text.of("Blocking an attack empowers your next hit or bash (x%s).", ArsenalConfig.scimitars.counterMultiplier));
         String effects = ConfiguredEffects.displayNames(ArsenalConfig.scimitars.hitEffects);
-        if (!effects.isEmpty()) tooltip.add(TextFormatting.GRAY + "Hits apply: " + effects + ".");
+        if (!effects.isEmpty()) tooltip.add(TextFormatting.GRAY + Text.of("Hits apply: %s.", effects));
     }
 }

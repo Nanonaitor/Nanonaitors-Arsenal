@@ -1,5 +1,6 @@
 package com.nanonaitor.arsenal.item;
 
+import com.nanonaitor.arsenal.Text;
 import com.google.common.collect.HashMultimap;
 import com.google.common.collect.Multimap;
 import java.util.List;
@@ -53,8 +54,8 @@ public final class ItemSunWarBulwark extends ItemArsenalShield {
         boolean free = hand == EnumHand.MAIN_HAND ? player.getHeldItemOffhand().isEmpty()
             : player.getHeldItemMainhand().isEmpty();
         if (held && !free && !player.world.isRemote) {
-            player.sendStatusMessage(new net.minecraft.util.text.TextComponentString(
-                "I need both hands to shield with the bulwark!"), true);
+            player.sendStatusMessage(new net.minecraft.util.text.TextComponentTranslation(
+                Text.key("I need both hands to shield with the bulwark!")), true);
         }
         return held && free && !player.getCooldownTracker().hasCooldown(this);
     }
@@ -81,8 +82,8 @@ public final class ItemSunWarBulwark extends ItemArsenalShield {
     }
 
     @Override protected void appendShieldDetails(List<String> tooltip) {
-        line(tooltip, TextFormatting.GRAY, "Blocks from every direction; attack while guarding to bash.");
-        line(tooltip, TextFormatting.GRAY, "Its guard cannot be broken; the strain bar shows pressure.");
-        line(tooltip, TextFormatting.RED, "Two-Handed");
+        line(tooltip, TextFormatting.GRAY, Text.of("Blocks from every direction; attack while guarding to bash."));
+        line(tooltip, TextFormatting.GRAY, Text.of("Its guard cannot be broken; the strain bar shows pressure."));
+        line(tooltip, TextFormatting.RED, Text.of("Two-Handed"));
     }
 }

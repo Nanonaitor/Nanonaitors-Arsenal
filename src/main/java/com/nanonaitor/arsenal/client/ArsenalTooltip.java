@@ -1,5 +1,6 @@
 package com.nanonaitor.arsenal.client;
 
+import com.nanonaitor.arsenal.Text;
 import java.util.List;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.util.text.TextFormatting;
@@ -14,11 +15,11 @@ public final class ArsenalTooltip {
     /** Adds the always-visible summary and returns whether details should show. */
     public static boolean begin(List<String> tooltip, TextFormatting color,
                                 String summary) {
-        tooltip.add(color + summary);
+        tooltip.add(color + Text.of(summary));
         boolean expanded = GuiScreen.isShiftKeyDown();
         if (!expanded) {
-            tooltip.add(TextFormatting.DARK_GRAY + "Hold " + TextFormatting.AQUA
-                + "SHIFT" + TextFormatting.DARK_GRAY + " for details");
+            tooltip.add(TextFormatting.DARK_GRAY + Text.of("Hold ") + TextFormatting.AQUA
+                + "SHIFT" + TextFormatting.DARK_GRAY + Text.of(" for details"));
         }
         return expanded;
     }

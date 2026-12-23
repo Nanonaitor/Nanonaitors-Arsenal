@@ -1,5 +1,6 @@
 package com.nanonaitor.arsenal.compat;
 
+import com.nanonaitor.arsenal.Text;
 import com.nanonaitor.arsenal.NanonaitorsArsenal;
 import com.nanonaitor.arsenal.client.ArsenalTooltip;
 import com.nanonaitor.arsenal.enchantment.EnchantmentLongChain;
@@ -32,9 +33,9 @@ public final class CompatTooltipHandler {
             if (ArsenalTooltip.begin(event.getToolTip(), TextFormatting.GOLD,
                     "Placeable chain and chain-weapon crafting component.")) {
                 event.getToolTip().add(TextFormatting.GRAY
-                    + "Connects along the axis of the face it is placed against.");
+                    + Text.of("Connects along the axis of the face it is placed against."));
                 event.getToolTip().add(TextFormatting.DARK_GRAY
-                    + "Used to craft Flails and Balls & Chains.");
+                    + Text.of("Used to craft Flails and Balls & Chains."));
             }
             return;
         }
@@ -74,7 +75,7 @@ public final class CompatTooltipHandler {
         WeaponTier tier=((ItemArsenalWeapon)stack.getItem()).getTier();
         if (tier==WeaponTier.LIVING) {
             int points=stack.hasTagCompound()?stack.getTagCompound().getInteger("srpkills"):0;
-            event.getToolTip().add(TextFormatting.GRAY+"Evolution progress: "+points+" / "+ArsenalCompatManager.getSrpEvolutionThreshold()+".");
+            event.getToolTip().add(TextFormatting.GRAY+Text.of("Evolution progress: %s / %s.", points, ArsenalCompatManager.getSrpEvolutionThreshold()));
         }
     }
 
@@ -103,9 +104,9 @@ public final class CompatTooltipHandler {
                 if (I18n.hasKey(key)) explanation = I18n.format(key);
             } else if (enchantment == net.minecraft.init.Enchantments.KNOCKBACK) {
                 if (stack.getItem() instanceof com.nanonaitor.arsenal.item.ItemBallAndChain) {
-                    explanation = "Also shoves back melee attackers you block while spinning it.";
+                    explanation = Text.of("Also shoves back melee attackers you block while spinning it.");
                 } else if (stack.getItem() instanceof com.nanonaitor.arsenal.item.ItemBatteringRam) {
-                    explanation = "Adds to the ram's own push, on normal and charge hits.";
+                    explanation = Text.of("Adds to the ram's own push, on normal and charge hits.");
                 }
             }
             if (explanation == null) continue;

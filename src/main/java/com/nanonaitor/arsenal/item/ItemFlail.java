@@ -1,5 +1,6 @@
 package com.nanonaitor.arsenal.item;
 
+import com.nanonaitor.arsenal.Text;
 import com.nanonaitor.arsenal.combat.FlailCombat;
 import com.nanonaitor.arsenal.client.ArsenalTooltip;
 import java.util.List;
@@ -30,7 +31,6 @@ public final class ItemFlail extends ItemArsenalWeapon {
                                ITooltipFlag flag) {
         if (!ArsenalTooltip.begin(tooltip, TextFormatting.GOLD,
                 "Hold left-click to swing continuously.")) return;
-        tooltip.add(TextFormatting.GRAY + "Hits visible enemies within "
-            + com.nanonaitor.arsenal.config.ArsenalConfig.flail.radius + " base blocks.");
+        tooltip.add(TextFormatting.GRAY + Text.of("Hits visible enemies within %s base blocks.", com.nanonaitor.arsenal.config.ArsenalConfig.flail.radius));
     }
 }

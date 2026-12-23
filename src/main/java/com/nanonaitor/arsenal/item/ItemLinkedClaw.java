@@ -1,5 +1,6 @@
 package com.nanonaitor.arsenal.item;
 
+import com.nanonaitor.arsenal.Text;
 import com.nanonaitor.arsenal.client.ArsenalTooltip;
 import java.util.List;
 import net.minecraft.client.util.ITooltipFlag;
@@ -29,7 +30,7 @@ public final class ItemLinkedClaw extends ItemArsenalWeapon {
                                ITooltipFlag flag) {
         if (!ArsenalTooltip.begin(tooltip, TextFormatting.GOLD,
                 "The automatically managed half of a paired Claw.")) return;
-        tooltip.add(TextFormatting.GRAY + "Mirrors its matching main-hand Claw.");
+        tooltip.add(TextFormatting.GRAY + Text.of("Mirrors its matching main-hand Claw."));
     }
 
     @Override

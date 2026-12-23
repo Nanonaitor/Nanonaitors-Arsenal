@@ -61,7 +61,7 @@ public abstract class ItemArsenalWeapon extends ItemSword {
         String key = getUnlocalizedName().substring(0, getUnlocalizedName().length() - tier.getId().length()) + "iron.name";
         String iron = net.minecraft.util.text.translation.I18n.translateToLocal(key);
         return iron.equals(key) ? tier.getDisplayName() + " " + getUnlocalizedName()
-            : iron.replace("Iron", tier.getDisplayName());
+            : iron.replace("Iron", tier.getDisplayName()).replace("hierro", tier.getDisplayName());
     }
 
     public final WeaponTier getTier() {

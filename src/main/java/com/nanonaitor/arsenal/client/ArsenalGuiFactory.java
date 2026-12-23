@@ -32,7 +32,7 @@ public final class ArsenalGuiFactory implements IModGuiFactory {
 
     @Override public GuiScreen createConfigGui(GuiScreen parent) {
         return new GuiConfig(parent, new Layout().pages(), NanonaitorsArsenal.MOD_ID, false, false,
-            "Nanonaitor's Arsenal - some changes require a restart");
+            com.nanonaitor.arsenal.Text.of("Nanonaitor's Arsenal - some changes require a restart"));
     }
 
     private static final class Layout {
@@ -69,7 +69,7 @@ public final class ArsenalGuiFactory implements IModGuiFactory {
                 page("pageEffects", join(all("materials"), all("stunned"))),
                 page("pageLooks", looks),
                 page("worldEquipment", all("worldEquipment", "lootIntegration", "lootReplacementChance",
-                    "mobEquipment", "mobReplacementChance", "socketMobEquipment")),
+                    "mobEquipment", "mobReplacementChance", "socketMobEquipment", "unlockRecipesInBook")),
                 page("customMaterials", all("customMaterials")),
                 page("reskillable", all("reskillable"))));
             for (String section : new ArrayList<>(unplaced.keySet())) {
