@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.2
+
+- Fixed the Battering Ram breaking blocks in protected areas: it now respects spawn protection, claim mods and Adventure mode.
+- Fixed mobs rolling for an Arsenal weapon again every time their chunk loaded. Only newly spawned mobs roll now, as the setting says.
+- Charging and releasing a Morning Star no longer lowers a Defender or shield held in the other hand.
+- Player combat data is cleared when a player leaves.
+
 ## 1.2.1
 
 - Added a Mexican Spanish translation, used for every Spanish language setting: weapons, tooltips, enchantments and effects. English stays the default.

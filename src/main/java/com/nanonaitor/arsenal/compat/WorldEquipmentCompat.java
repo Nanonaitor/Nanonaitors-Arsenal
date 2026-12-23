@@ -30,7 +30,8 @@ public final class WorldEquipmentCompat {
    );
 
    public static void onEntityJoin(EntityJoinLevelEvent event) {
-      if (!event.getLevel().isClientSide() && ArsenalConfig.MOB_EQUIPMENT.get() && event.getEntity() instanceof Mob mob) {
+      // Newly spawned mobs only: a mob loaded with its chunk already had its roll.
+      if (!event.getLevel().isClientSide() && !event.loadedFromDisk() && ArsenalConfig.MOB_EQUIPMENT.get() && event.getEntity() instanceof Mob mob) {
          Identifier var8 = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());
          if ("minecraft".equals(var8.getNamespace()) && HUMANOIDS.contains(var8.getPath())) {
             ItemStack held = mob.getMainHandItem();

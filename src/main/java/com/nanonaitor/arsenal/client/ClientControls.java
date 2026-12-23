@@ -1,6 +1,7 @@
 package com.nanonaitor.arsenal.client;
 
 import com.nanonaitor.arsenal.combat.ArsenalEnchantments;
+import com.nanonaitor.arsenal.combat.CombatEvents;
 import com.nanonaitor.arsenal.item.ArsenalShieldItem;
 import com.nanonaitor.arsenal.item.ArsenalWeaponItem;
 import com.nanonaitor.arsenal.item.WeaponKind;
@@ -217,7 +218,10 @@ public final class ClientControls {
                      morningStarCharging = true;
                      morningStarStarted = now;
                      lastMorningStarHeartbeat = now;
-                     player.startUsingItem(InteractionHand.MAIN_HAND);
+                     // A raised off-hand guard stays up while charging.
+                     if (!player.isUsingItem()) {
+                        player.startUsingItem(InteractionHand.MAIN_HAND);
+                     }
                      ModNetwork.send((byte)10, true);
                   }
 
@@ -230,14 +234,14 @@ public final class ClientControls {
                      morningStarFullSwing = morningStarChargeProgress(now) >= 1.0F;
                      morningStarSwingStarted = now;
                      morningStarCharging = false;
-                     player.stopUsingItem();
+                     CombatEvents.stopMainHandUse(player);
                      player.swing(InteractionHand.MAIN_HAND, true);
                      player.resetAttackStrengthTicker();
                      ModNetwork.send((byte)10, false);
                   }
                } else if (morningStarCharging) {
                   morningStarCharging = false;
-                  player.stopUsingItem();
+                  CombatEvents.stopMainHandUse(player);
                   ModNetwork.send((byte)10, false);
                }
 

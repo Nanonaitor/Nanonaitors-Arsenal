@@ -43,6 +43,7 @@ public final class ArsenalMod {
       EntityJoinLevelEvent.BUS.addListener(CombatEvents::onEntityJoin);
       Post.BUS.addListener(CombatEvents::onPlayerTick);
       PlayerLoggedInEvent.BUS.addListener(RecipeBook::onLogin);
+      net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(CombatEvents::onLoggedOut);
       if (FMLEnvironment.dist == Dist.CLIENT) {
          LegacyShieldSpecialRenderer.bootstrap();
          ClientControls.register();

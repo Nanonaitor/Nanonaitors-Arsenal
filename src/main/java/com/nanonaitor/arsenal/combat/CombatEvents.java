@@ -372,6 +372,17 @@ public final class CombatEvents {
          && (weapon.kind() == WeaponKind.FLAIL || weapon.kind() == WeaponKind.BALL_AND_CHAIN);
    }
 
+   public static void onLoggedOut(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
+      UUID id = event.getEntity().getUUID();
+
+      for (Map<UUID, ?> map : java.util.List.<Map<UUID, ?>>of(
+         LAST_FLAIL, ACTIVE_FLAIL_SPRITES, BALLS, RAMS, MORNING_STARS, LAST_CLAW_OFFHAND, LAST_SCIMITAR_ATTACK,
+         PENDING_MELEE, PENDING_BULWARK, STAFF_REFLECT_UNTIL, TARTSY_DASH_UNTIL, TARTSY_DASH_HITS
+      )) {
+         map.remove(id);
+      }
+   }
+
    public static boolean onEntityJoin(EntityJoinLevelEvent event) {
       WorldEquipmentCompat.onEntityJoin(event);
       return event.getEntity() instanceof ItemDisplay display && display.getPersistentData().getBooleanOr("ArsenalTransientWeaponVisual", false)
@@ -644,7 +655,9 @@ public final class CombatEvents {
 
             state = new CombatEvents.MorningStarState(player.level().getGameTime(), weapon.tier());
             MORNING_STARS.put(player.getUUID(), state);
-            player.startUsingItem(InteractionHand.MAIN_HAND);
+            if (!player.isUsingItem()) {
+               player.startUsingItem(InteractionHand.MAIN_HAND);
+            }
          }
 
          state.lastHeartbeat = player.level().getGameTime();
@@ -746,7 +759,7 @@ public final class CombatEvents {
             }
 
             player.swing(InteractionHand.MAIN_HAND, true);
-            player.stopUsingItem();
+            stopMainHandUse(player);
             player.resetAttackStrengthTicker();
             if (sweep > 0.0) {
                VisualEffects.morningStarSweep(level, player, weapon.tier(), sweep, reach);
@@ -765,8 +778,15 @@ public final class CombatEvents {
                full ? 0.72F : 0.92F
             );
          } else {
-            player.stopUsingItem();
+            stopMainHandUse(player);
          }
+      }
+   }
+
+   /** Ends the main-hand weapon's own use, and leaves an off-hand guard such as a Defender raised. */
+   public static void stopMainHandUse(Player player) {
+      if (player.isUsingItem() && player.getUsedItemHand() == InteractionHand.MAIN_HAND) {
+         player.stopUsingItem();
       }
    }
 
@@ -982,7 +1002,18 @@ public final class CombatEvents {
 
       for (BlockPos pos : positions) {
          BlockState state = level.getBlockState(pos);
-         if (!state.isAir() && ramCanBreak(state, tier) && level.destroyBlock(pos, true, player)) {
+         if (state.isAir() || !ramCanBreak(state, tier)) {
+            continue;
+         }
+
+         // Ask like a normal block break, so spawn protection and claim mods can refuse.
+         if (!player.mayInteract(level, pos)
+            || !player.mayUseItemAt(pos, net.minecraft.core.Direction.UP, player.getMainHandItem())
+            || net.minecraftforge.common.ForgeHooks.onBlockBreakEvent(level, player.gameMode(), player, pos) < 0) {
+            continue;
+         }
+
+         if (level.destroyBlock(pos, true, player)) {
             boolean magicLog = ArsenalEnchantments.level(player, player.getMainHandItem(), "magic_log") > 0;
             damage(player.getMainHandItem(), player, 1);
             player.causeFoodExhaustion(magicLog ? 0.175F : 0.35F);
