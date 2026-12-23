@@ -1,0 +1,9 @@
+{
+  "description":{"translate":"enchantment.nanonaitors_arsenal.luna"},
+  "supported_items":"#nanonaitors_arsenal:morning_stars",
+  "primary_items":"#nanonaitors_arsenal:morning_stars",
+  "weight":4,"max_level":2,
+  "min_cost":{"base":15,"per_level_above_first":15},
+  "max_cost":{"base":45,"per_level_above_first":15},
+  "anvil_cost":4,"slots":["mainhand"],"effects":{}
+}

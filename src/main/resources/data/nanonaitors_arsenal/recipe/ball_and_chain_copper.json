@@ -3,12 +3,13 @@
   "category": "equipment",
   "key": {
     "B": "minecraft:copper_block",
-    "C": "minecraft:iron_chain"
+    "C": "minecraft:iron_chain",
+    "S": "minecraft:stick"
   },
   "pattern": [
     "  B",
     " C ",
-    "C  "
+    "SC "
   ],
   "result": {
     "id": "nanonaitors_arsenal:ball_and_chain_copper"

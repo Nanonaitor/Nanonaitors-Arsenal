@@ -1,3 +1,9 @@
 {
-  "model": {"type":"minecraft:condition","property":"minecraft:custom_model_data","index":0,"on_true":{"type":"minecraft:model","model":"nanonaitors_arsenal:item/scimitar_guard_copper"},"on_false":{"type":"minecraft:model","model":"nanonaitors_arsenal:item/scimitar_copper"}}
+  "model": {
+    "type": "minecraft:condition",
+    "property": "minecraft:custom_model_data",
+    "index": 0,
+    "on_false": {"type": "minecraft:model", "model": "nanonaitors_arsenal:item/scimitar_copper"},
+    "on_true": {"type": "minecraft:model", "model": "nanonaitors_arsenal:item/scimitar_copper_active_port"}
+  }
 }

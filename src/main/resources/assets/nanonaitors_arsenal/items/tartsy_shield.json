@@ -1,1 +1,8 @@
-{"model":{"type":"minecraft:condition","property":"minecraft:using_item","on_false":{"type":"minecraft:model","model":"nanonaitors_arsenal:item/tartsy_shield"},"on_true":{"type":"minecraft:model","model":"nanonaitors_arsenal:item/tartsy_shield_blocking"}}}
+{
+  "model": {
+    "type": "minecraft:condition",
+    "property": "minecraft:using_item",
+    "on_false": {"type":"minecraft:special","base":"nanonaitors_arsenal:item/tartsy_shield","model":{"type":"nanonaitors_arsenal:tartsy_shield"}},
+    "on_true": {"type":"minecraft:special","base":"nanonaitors_arsenal:item/tartsy_shield_blocking","model":{"type":"nanonaitors_arsenal:tartsy_shield"}}
+  }
+}

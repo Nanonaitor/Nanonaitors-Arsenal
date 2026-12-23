@@ -1,13 +1,19 @@
 # Changelog
 
-## 2.0.1
+## 1.2.1
 
-- Mexican Spanish translation, used for every Spanish language setting. English stays the default.
-- Recipe book option: turn on `unlockRecipesInBook` in the config and players get all of this mod's recipes in the vanilla recipe book when they join. Off by default.
-- The mod has its logo in the Mods menu.
+- Added a Mexican Spanish translation, used for every Spanish language setting: weapons, tooltips, enchantments and effects. English stays the default.
+- Added the `unlockRecipesInBook` option: players get all Arsenal recipes in the vanilla recipe book when they join. Off by default.
+- Added the logo to the Mods menu.
+- Added subtitles for the Scimitar bash, the Reverso heal and the Blade Staff reflect.
 
-## Unreleased
+## 1.2.0 - 2026-10-21
 
+- The version on CurseForge. Its source is in this branch from 1.2.1 on.
+
+## 2.0.x line (GitHub only, not part of 1.2.x)
+
+- 2.0.1: Mexican Spanish translation, the `unlockRecipesInBook` option and the logo.
 - Fixed intermittent Blade Staff auto-attacks by removing a client/server
   attack-cooldown race; ordinary melee splash still works with an occupied
   offhand.

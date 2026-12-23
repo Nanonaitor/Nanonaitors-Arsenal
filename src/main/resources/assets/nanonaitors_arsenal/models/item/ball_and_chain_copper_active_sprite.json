@@ -1,5 +1,5 @@
 {
-  "parent": "nanonaitors_arsenal:item/ball_and_chain_held_sprite",
+  "parent": "minecraft:item/handheld",
   "textures": {
     "layer0": "nanonaitors_arsenal:item/ball_and_chain_copper_active_sprite"
   }

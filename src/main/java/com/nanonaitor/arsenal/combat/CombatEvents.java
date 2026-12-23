@@ -1,19 +1,25 @@
 package com.nanonaitor.arsenal.combat;
 
-import com.nanonaitor.arsenal.ArsenalMod;
-import com.nanonaitor.arsenal.item.*;
-import com.nanonaitor.arsenal.network.ModNetwork;
-import com.nanonaitor.arsenal.config.ArsenalConfig;
+import com.nanonaitor.arsenal.compat.WorldEquipmentCompat;
+import com.nanonaitor.arsenal.item.ArsenalShieldItem;
+import com.nanonaitor.arsenal.item.ArsenalWeaponItem;
+import com.nanonaitor.arsenal.item.WeaponKind;
+import com.nanonaitor.arsenal.item.WeaponTier;
 import com.nanonaitor.arsenal.registry.ModEffects;
 import com.nanonaitor.arsenal.registry.ModItems;
-import com.nanonaitor.arsenal.enchantment.ModEnchantments;
-import java.util.*;
+import com.nanonaitor.arsenal.registry.ModSounds;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -23,1405 +29,1407 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Display.ItemDisplay;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.item.component.CustomModelData;
-import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.ClipContext.Fluid;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.entity.projectile.ProjectileUtil;
-import net.minecraft.world.phys.EntityHitResult;
-import net.minecraftforge.event.TickEvent;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraftforge.event.TickEvent.PlayerTickEvent.Post;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent.LeftClickBlock;
 
 public final class CombatEvents {
-    private static final float BULWARK_BASE_DAMAGE = 1.0F;
-    private static final float BULWARK_ARMOR_DAMAGE = 1.0F;
-    private static final Identifier BULWARK_SLOW = Identifier.fromNamespaceAndPath(ArsenalMod.MOD_ID, "bulwark_slow");
-    private static final Identifier OCCUPIED_HAND_ATTACK_SLOW = Identifier.fromNamespaceAndPath(
-        ArsenalMod.MOD_ID, "occupied_hand_attack_slow");
-    private static final Identifier DUAL_SCIMITAR_ATTACK_SPEED = Identifier.fromNamespaceAndPath(
-        ArsenalMod.MOD_ID, "dual_scimitar_attack_speed");
-    private static final TagKey<Block> RAM_WOOD = ramTag("wood");
-    private static final TagKey<Block> RAM_STONE = ramTag("stone");
-    private static final TagKey<Block> RAM_IRON = ramTag("iron");
-    private static final TagKey<Block> RAM_DIAMOND = ramTag("diamond");
-    private static final Map<UUID, Long> LAST_FLAIL = new HashMap<>();
-    private static final Map<UUID, ItemStack> ACTIVE_FLAIL_SPRITES = new HashMap<>();
-    private static final Map<UUID, BallState> BALLS = new HashMap<>();
-    private static final Map<UUID, RamState> RAMS = new HashMap<>();
-    private static final Map<UUID, MorningStarState> MORNING_STARS = new HashMap<>();
-    private static final Map<UUID, Long> LAST_CLAW_OFFHAND = new HashMap<>();
-    private static final Map<UUID, Long> LAST_SCIMITAR_ATTACK = new HashMap<>();
-    private static final Map<UUID, PendingMeleeAttack> PENDING_MELEE = new HashMap<>();
-    private static final Map<UUID, PendingBulwarkAttack> PENDING_BULWARK = new HashMap<>();
-    private static final Map<UUID, Long> TARTSY_DASH_UNTIL = new HashMap<>();
-    private static final Map<UUID, Set<Integer>> TARTSY_DASH_HITS = new HashMap<>();
-    private static final Map<UUID, Long> BLADE_STAFF_REFLECT_UNTIL = new HashMap<>();
-    private static final Map<UUID, Map<Holder<MobEffect>, MobEffectInstance>> BLADE_STAFF_EFFECT_BASELINE =
-        new HashMap<>();
-    private static final Map<UUID, PendingEffectReflection> PENDING_BLADE_STAFF_EFFECTS =
-        new HashMap<>();
-    private static final ThreadLocal<Boolean> REFLECTING_DAMAGE = ThreadLocal.withInitial(() -> false);
-    private static final ThreadLocal<Boolean> BLADE_STAFF_AOE_DAMAGE = ThreadLocal.withInitial(() -> false);
-    private static final String TARTSY_CRIT = "ArsenalTartsyCritical";
-    private static final Identifier PERMANENT_FRACTURE = Identifier.fromNamespaceAndPath(ArsenalMod.MOD_ID, "ball_chain_fracture");
-    private static final String CLAW_LAST_HAND = "ArsenalClawLastHand", CLAW_LAST_TARGET = "ArsenalClawLastTarget",
-        CLAW_CRIT_CHAIN = "ArsenalClawCritChain";
+   private static final float BULWARK_BASE_DAMAGE = 1.0F;
+   private static final float BULWARK_ARMOR_DAMAGE = 1.0F;
+   private static final Identifier BULWARK_SLOW = Identifier.fromNamespaceAndPath("nanonaitors_arsenal", "bulwark_slow");
+   private static final TagKey<Block> RAM_WOOD = ramTag("wood");
+   private static final TagKey<Block> RAM_STONE = ramTag("stone");
+   private static final TagKey<Block> RAM_IRON = ramTag("iron");
+   private static final TagKey<Block> RAM_DIAMOND = ramTag("diamond");
+   private static final Map<UUID, Long> LAST_FLAIL = new HashMap<>();
+   private static final Map<UUID, ItemStack> ACTIVE_FLAIL_SPRITES = new HashMap<>();
+   private static final Map<UUID, CombatEvents.BallState> BALLS = new HashMap<>();
+   private static final Map<UUID, CombatEvents.RamState> RAMS = new HashMap<>();
+   private static final Map<UUID, CombatEvents.MorningStarState> MORNING_STARS = new HashMap<>();
+   private static final Map<UUID, Long> LAST_CLAW_OFFHAND = new HashMap<>();
+   private static final Map<UUID, Long> LAST_SCIMITAR_ATTACK = new HashMap<>();
+   private static final Map<UUID, CombatEvents.PendingMeleeAttack> PENDING_MELEE = new HashMap<>();
+   private static final Map<UUID, CombatEvents.PendingBulwarkAttack> PENDING_BULWARK = new HashMap<>();
+   private static final ThreadLocal<Boolean> LUNA_SPLASH = ThreadLocal.withInitial(() -> false);
+   private static final ThreadLocal<Boolean> REFLECTING = ThreadLocal.withInitial(() -> false);
+   private static final ThreadLocal<Boolean> STAFF_SPLASH = ThreadLocal.withInitial(() -> false);
+   private static final Map<UUID, Long> STAFF_REFLECT_UNTIL = new HashMap<>();
+   private static final Set<UUID> STAFF_REFLECTED = new HashSet<>();
+   private static final Map<UUID, Long> TARTSY_DASH_UNTIL = new HashMap<>();
+   private static final Map<UUID, Set<Integer>> TARTSY_DASH_HITS = new HashMap<>();
+   private static final Map<String, Long> CLAW_PIERCE = new HashMap<>();
+   private static final Map<UUID, Integer> GUARD_STRAIN = new HashMap<>();
+   private static final Map<UUID, Long> LAST_STRAIN_DECAY = new HashMap<>();
+   private static final Identifier PERMANENT_FRACTURE = Identifier.fromNamespaceAndPath("nanonaitors_arsenal", "ball_chain_fracture");
+   private static final String TARTSY_CRIT = "ArsenalTartsyCritical";
+   private static final String CLAW_LAST_HAND = "ArsenalClawLastHand";
+   private static final String CLAW_LAST_TARGET = "ArsenalClawLastTarget";
+   private static final String CLAW_CRIT_CHAIN = "ArsenalClawCritChain";
 
-    public static boolean onLivingAttack(LivingAttackEvent event) {
-        if (!(event.getEntity() instanceof Player player)) return false;
-        long now = player.level().getGameTime();
-        if (TARTSY_DASH_UNTIL.getOrDefault(player.getUUID(), Long.MIN_VALUE) >= now) return true;
-        ItemStack active = player.getUseItem();
-        ItemStack main = player.getMainHandItem();
-        DamageSource source = event.getSource();
-        if (!REFLECTING_DAMAGE.get() && main.getItem() instanceof ArsenalWeaponItem staff
-            && staff.kind() == WeaponKind.BLADE_STAFF && player.getOffhandItem().isEmpty()
-            && BLADE_STAFF_REFLECT_UNTIL.getOrDefault(player.getUUID(), Long.MIN_VALUE) >= now) {
-            if (!player.level().isClientSide() && source.getEntity() instanceof LivingEntity attacker
-                && attacker != player && player.level() instanceof ServerLevel level) {
-                PendingEffectReflection pending = new PendingEffectReflection(attacker,
-                    BLADE_STAFF_EFFECT_BASELINE.getOrDefault(player.getUUID(), harmfulEffects(player)),
-                    now + 2L);
-                PENDING_BLADE_STAFF_EFFECTS.put(player.getUUID(), pending);
-                REFLECTING_DAMAGE.set(true);
-                try {
-                    attacker.hurtServer(level, player.damageSources().playerAttack(player), event.getAmount());
-                    if (!isDirectMelee(source)) {
-                        attacker.addEffect(new MobEffectInstance(
-                            ModEffects.STUNNED.getHolder().orElseThrow(), 20, 0, false, true, true));
-                    }
-                }
-                finally { REFLECTING_DAMAGE.set(false); }
-                transferReflectedEffects(player, pending);
-                player.getCooldowns().addCooldown(main, recoveryCooldown(player, main, 10));
-                BLADE_STAFF_REFLECT_UNTIL.remove(player.getUUID());
-                BLADE_STAFF_EFFECT_BASELINE.remove(player.getUUID());
-                player.stopUsingItem();
-                damage(main, player, 1);
-                level.playSound(null, player.blockPosition(), SoundEvents.SHIELD_BLOCK.value(), SoundSource.PLAYERS, 1.0F, 1.25F);
-            }
+   public static boolean onLivingAttack(LivingAttackEvent event) {
+      if (event.getEntity() instanceof Player player) {
+         if (TARTSY_DASH_UNTIL.getOrDefault(player.getUUID(), Long.MIN_VALUE) >= player.level().getGameTime()) {
             return true;
-        }
-        if (active.getItem() instanceof ArsenalShieldItem shield
-            && shield.shieldType() == ArsenalShieldItem.Type.TARTSY) {
-            if (!player.level().isClientSide()) {
-                damage(active, player, 1);
-                player.getCooldowns().addCooldown(active, recoveryCooldown(player, active, 80));
-                player.stopUsingItem();
-                ((ServerLevel)player.level()).playSound(null, player.blockPosition(), SoundEvents.SHIELD_BLOCK.value(), SoundSource.PLAYERS, 1.0F, 1.05F);
-            }
-            return true;
-        }
-        boolean blocked = false;
-        if (active.getItem() instanceof ArsenalShieldItem shield
-            && shield.shieldType() == ArsenalShieldItem.Type.SUN_WAR
-            && otherHandEmpty(player, active) && sunWarBlocks(source)) {
-            blocked = true;
-        } else if (active.getItem() instanceof ArsenalWeaponItem weapon
-            && weapon.kind() == WeaponKind.BALL_AND_CHAIN
-            && player.getMainHandItem() == active && player.getOffhandItem().isEmpty()
-            && !BALLS.containsKey(player.getUUID()) && directedShieldBlocks(player, source)) {
-            blocked = true;
-        } else if (active.getItem() instanceof ArsenalWeaponItem weapon
-            && weapon.kind() == WeaponKind.SCIMITAR && hasDualScimitars(player)
-            && directedShieldBlocks(player, source)) {
-            blocked = true;
-        }
-        if (!blocked) return false;
-        if (!player.level().isClientSide()) {
-            if (active.getItem() instanceof ArsenalWeaponItem weapon
-                && weapon.kind() == WeaponKind.SCIMITAR && hasDualScimitars(player)) {
-                damage(player.getMainHandItem(), player, 1);
-                damage(player.getOffhandItem(), player, 1);
-            } else damage(active, player, 1);
-            boolean metalGuard = active.getItem() instanceof ArsenalWeaponItem weapon
-                && (weapon.kind() == WeaponKind.BALL_AND_CHAIN
-                    || weapon.kind() == WeaponKind.SCIMITAR && hasDualScimitars(player));
-            var blockSound = metalGuard
-                ? net.minecraft.world.level.block.Blocks.IRON_BARS.defaultBlockState()
-                    .getSoundType().getPlaceSound()
-                : SoundEvents.SHIELD_BLOCK.value();
-            ((ServerLevel)player.level()).playSound(null, player.blockPosition(), blockSound,
-                SoundSource.PLAYERS, metalGuard ? 1.125F : 0.9F, 0.90F);
-        }
-        return true;
-    }
+         } else if (!REFLECTING.get()
+            && player.getMainHandItem().getItem() instanceof ArsenalWeaponItem staff
+            && staff.kind() == WeaponKind.BLADE_STAFF
+            && STAFF_REFLECT_UNTIL.getOrDefault(player.getUUID(), Long.MIN_VALUE) >= player.level().getGameTime()
+            && event.getSource().getEntity() instanceof LivingEntity attacker) {
+            if (!player.level().isClientSide() && player.level() instanceof ServerLevel level) {
+               float returned = staff.tier() == WeaponTier.WOOD ? 1.0F : event.getAmount() * staff.tier().reflectionMultiplier();
+               boolean reverso = ArsenalEnchantments.level(player, player.getMainHandItem(), "reverso") > 0;
+               REFLECTING.set(true);
 
-    public static void onLivingHurt(LivingHurtEvent event) {
-        if (event.getEntity() instanceof Player player) {
-            ItemStack bulwark = equippedShield(player, ArsenalShieldItem.Type.SUN_WAR);
-            if (!bulwark.isEmpty()) {
-                event.setAmount(event.getAmount() * 0.85F);
+               boolean successful;
+               try {
+                  if (reverso) {
+                     player.heal(returned);
+                     successful = returned > 0.0F;
+                  } else {
+                     successful = attacker.hurtServer(level, player.damageSources().playerAttack(player), returned);
+                  }
+               } finally {
+                  REFLECTING.set(false);
+               }
+
+               if (reverso) {
+                  player.getMainHandItem().setDamageValue(Math.max(0, player.getMainHandItem().getDamageValue() - (int)Math.ceil(returned)));
+               }
+
+               if (successful) {
+                  level.playSound(
+                     null,
+                     player.blockPosition(),
+                     reverso ? ModSounds.REVERSO_HEAL.get() : ModSounds.BLADE_STAFF_REFLECT.get(),
+                     SoundSource.PLAYERS,
+                     1.0F,
+                     1.0F
+                  );
+               }
+
+               damage(player.getMainHandItem(), player, (int)Math.floor(event.getAmount()));
+               STAFF_REFLECTED.add(player.getUUID());
+               STAFF_REFLECT_UNTIL.remove(player.getUUID());
+               setBladeStaffActive(player, false);
+               addBladeStaffCooldown(player, recoveryCooldown(player, player.getMainHandItem(), 10));
+               player.stopUsingItem();
+               if (event.getSource().getDirectEntity() != event.getSource().getEntity()) {
+                  attacker.addEffect(new MobEffectInstance(ModEffects.STUNNED.getHolder().orElseThrow(), 20, 0, false, true, true));
+               }
             }
-        }
-        if (!(event.getSource().getEntity() instanceof Player attacker)) return;
-        if (attacker.getPersistentData().getBooleanOr(TARTSY_CRIT, false)) {
-            attacker.getPersistentData().putBoolean(TARTSY_CRIT, false);
+
+            return true;
+         } else {
+            ItemStack active = player.getUseItem();
+            DamageSource source = event.getSource();
+            if (active.getItem() instanceof ArsenalWeaponItem chain
+               && chain.kind() == WeaponKind.BALL_AND_CHAIN
+               && player.getMainHandItem() == active
+               && player.getOffhandItem().isEmpty()
+               && !BALLS.containsKey(player.getUUID())
+               && source.getEntity() != null
+               && sunWarBlocks(source)) {
+               if (!player.level().isClientSide()) {
+                  damage(active, player, 1);
+                  EnchantmentHelper.doPostAttackEffects((ServerLevel)player.level(), player, source);
+                  ((ServerLevel)player.level()).playSound(null, player.blockPosition(), SoundEvents.SHIELD_BLOCK.value(), SoundSource.PLAYERS, 0.85F, 0.92F);
+               }
+
+               return true;
+            } else if (isDualScimitarGuard(player) && source.getEntity() != null) {
+               if (!player.level().isClientSide()) {
+                  int wear = Math.max(1, (int)Math.ceil(event.getAmount() / 2.0F));
+                  damage(player.getMainHandItem(), player, wear);
+                  damage(player.getOffhandItem(), player, wear);
+                  EnchantmentHelper.doPostAttackEffects((ServerLevel)player.level(), player, source);
+                  if (source.getEntity() instanceof LivingEntity attacker && attacker.getMainHandItem().getItem() instanceof AxeItem) {
+                     int endure = Math.min(
+                        2,
+                        ArsenalEnchantments.level(player, player.getMainHandItem(), "endure")
+                           + ArsenalEnchantments.level(player, player.getOffhandItem(), "endure")
+                     );
+                     if (endure == 0 || player.getRandom().nextFloat() >= 0.25F * endure) {
+                        int cooldown = Math.max(1, Math.round(100.0F * (1.0F - 0.25F * endure)));
+                        player.getCooldowns().addCooldown(player.getMainHandItem(), cooldown);
+                        player.getCooldowns().addCooldown(player.getOffhandItem(), cooldown);
+                        player.stopUsingItem();
+                     }
+                  }
+               }
+
+               return true;
+            } else if (active.getItem() instanceof ArsenalShieldItem shield) {
+               if (shield.shieldType() == ArsenalShieldItem.Type.TARTSY && source.getEntity() != null) {
+                  if (!player.level().isClientSide()) {
+                     damage(active, player, 1);
+                     int breeched = ArsenalEnchantments.level(player, active, "breeched");
+                     int cooldown = recoveryCooldown(player, active, 80) * (breeched > 0 ? 2 : 1);
+                     player.getCooldowns().addCooldown(active, cooldown);
+                     player.stopUsingItem();
+                     EnchantmentHelper.doPostAttackEffects((ServerLevel)player.level(), player, source);
+                  }
+
+                  return true;
+               } else {
+                  boolean activeMain = player.getMainHandItem() == active;
+                  boolean oppositeEmpty = activeMain ? player.getOffhandItem().isEmpty() : player.getMainHandItem().isEmpty();
+                  if (shield.shieldType() == ArsenalShieldItem.Type.SUN_WAR
+                     && oppositeEmpty
+                     && sunWarBlocks(source)
+                     && !player.getCooldowns().isOnCooldown(active)) {
+                     if (!player.level().isClientSide()) {
+                        damage(active, player, 1);
+                        int strain = GUARD_STRAIN.merge(player.getUUID(), 1, Integer::sum);
+                        if (strain >= 25) {
+                           GUARD_STRAIN.put(player.getUUID(), 0);
+                           player.getCooldowns().addCooldown(active, 60);
+                           player.stopUsingItem();
+                        }
+
+                        EnchantmentHelper.doPostAttackEffects((ServerLevel)player.level(), player, source);
+                        ((ServerLevel)player.level())
+                           .playSound(null, player.blockPosition(), SoundEvents.SHIELD_BLOCK.value(), SoundSource.PLAYERS, 0.9F, 0.9F);
+                     }
+
+                     return true;
+                  } else {
+                     return false;
+                  }
+               }
+            } else {
+               return false;
+            }
+         }
+      } else {
+         return false;
+      }
+   }
+
+   public static void onLivingHurt(LivingHurtEvent event) {
+      if (event.getEntity() instanceof Player player) {
+         ItemStack bulwark = equippedShield(player, ArsenalShieldItem.Type.SUN_WAR);
+         if (!bulwark.isEmpty() && (player.getMainHandItem() == bulwark ? player.getOffhandItem().isEmpty() : player.getMainHandItem().isEmpty())) {
+            event.setAmount(event.getAmount() * 0.85F);
+         }
+      }
+
+      if (event.getSource().getEntity() instanceof Player attacker) {
+         if (attacker.getPersistentData().getBooleanOr("ArsenalTartsyCritical", false)) {
+            attacker.getPersistentData().putBoolean("ArsenalTartsyCritical", false);
             event.setAmount(event.getAmount() * 1.5F);
-            if (attacker.level() instanceof ServerLevel level) {
-                level.sendParticles(ParticleTypes.CRIT, event.getEntity().getX(), event.getEntity().getY(0.6D), event.getEntity().getZ(), 16, .3D, .3D, .3D, .15D);
-                level.playSound(null, event.getEntity().blockPosition(), SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1.0F, 1.0F);
+         }
+
+         if (!(attacker.getMainHandItem().getItem() instanceof ArsenalShieldItem shield && shield.shieldType() == ArsenalShieldItem.Type.SUN_WAR)) {
+            ItemStack weapon = attacker.getMainHandItem();
+            if (weapon.getItem() instanceof ArsenalWeaponItem arsenal) {
+               LivingEntity var30 = event.getEntity();
+               if (arsenal.kind() == WeaponKind.BLADE_STAFF && !STAFF_SPLASH.get() && attacker.level() instanceof ServerLevel level && event.getAmount() > 0.0F
+                  )
+                {
+                  STAFF_SPLASH.set(true);
+
+                  try {
+                     for (LivingEntity nearby : level.getEntitiesOfClass(
+                        LivingEntity.class,
+                        var30.getBoundingBox().inflate(2.0),
+                        other -> other != var30 && validTarget(attacker, other) && other.distanceToSqr(var30) <= 4.0
+                     )) {
+                        nearby.hurtServer(level, attacker.damageSources().playerAttack(attacker), event.getAmount());
+                     }
+                  } finally {
+                     STAFF_SPLASH.set(false);
+                  }
+               }
+
+               CombatEvents.PendingMeleeAttack pending = PENDING_MELEE.remove(attacker.getUUID());
+               boolean fullyCharged = pending != null
+                  && pending.fullyCharged
+                  && pending.kind == arsenal.kind()
+                  && pending.targetId == var30.getId()
+                  && attacker.level().getGameTime() - pending.gameTime <= 1L;
+               if (arsenal.kind() == WeaponKind.MORNING_STAR && fullyCharged) {
+                  MobEffectInstance current = var30.getEffect(ModEffects.ARMOR_FRACTURE.getHolder().orElseThrow());
+                  int next = Math.min(arsenal.tier().fractureCap, current == null ? 1 : current.getAmplifier() + 2);
+                  int duration = var30 instanceof Player ? 200 : 600;
+                  var30.addEffect(new MobEffectInstance(ModEffects.ARMOR_FRACTURE.getHolder().orElseThrow(), duration, next - 1, false, true, true));
+                  if (attacker.level() instanceof ServerLevel level) {
+                     VisualEffects.armorFracture(level, var30, next);
+                  }
+
+                  int luna = ArsenalEnchantments.level(attacker, weapon, "luna");
+                  if (luna > 0 && !LUNA_SPLASH.get() && attacker.level() instanceof ServerLevel level) {
+                     double radius = 2.0 * (1.0 + 0.25 * luna);
+                     LUNA_SPLASH.set(true);
+
+                     try {
+                        for (LivingEntity nearby : level.getEntitiesOfClass(
+                           LivingEntity.class,
+                           var30.getBoundingBox().inflate(radius),
+                           other -> other != var30 && validTarget(attacker, other) && other.distanceToSqr(var30) <= radius * radius
+                        )) {
+                           nearby.hurtServer(level, attacker.damageSources().playerAttack(attacker), event.getAmount());
+                        }
+                     } finally {
+                        LUNA_SPLASH.set(false);
+                     }
+                  }
+               }
+
+               if (arsenal.kind() == WeaponKind.SCIMITAR) {
+                  var30.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 200, 1, false, true, true));
+               }
             }
-        }
-        if (attacker.getMainHandItem().getItem() instanceof ArsenalShieldItem shield
-            && shield.shieldType() == ArsenalShieldItem.Type.SUN_WAR) {
-            PendingBulwarkAttack pending = PENDING_BULWARK.remove(attacker.getUUID());
-            float chargeMultiplier = pending != null && pending.targetId == event.getEntity().getId()
-                && attacker.level().getGameTime() - pending.gameTime <= 1L
-                ? pending.chargeMultiplier : attackChargeMultiplier(attacker);
+         } else if (!attacker.getOffhandItem().isEmpty()) {
+            event.setAmount(0.0F);
+         } else {
+            CombatEvents.PendingBulwarkAttack pendingx = PENDING_BULWARK.remove(attacker.getUUID());
+            float chargeMultiplier = pendingx != null
+                  && pendingx.targetId == event.getEntity().getId()
+                  && attacker.level().getGameTime() - pendingx.gameTime <= 1L
+               ? pendingx.chargeMultiplier
+               : attackChargeMultiplier(attacker);
             event.setAmount(bulwarkDamage(attacker) * chargeMultiplier);
-            return;
-        }
-        ItemStack weapon = attacker.getMainHandItem();
-        if (!(weapon.getItem() instanceof ArsenalWeaponItem arsenal)) return;
-        LivingEntity target = event.getEntity();
-        if (arsenal.kind() == WeaponKind.BLADE_STAFF
-            && !BLADE_STAFF_AOE_DAMAGE.get() && isDirectMelee(event.getSource())
-            && attacker.level() instanceof ServerLevel level && event.getAmount() > 0.0F) {
-            double radius = bladeStaffRadius(arsenal.tier());
-            BLADE_STAFF_AOE_DAMAGE.set(true);
-            try {
-                for (LivingEntity nearby : level.getEntitiesOfClass(LivingEntity.class,
-                        target.getBoundingBox().inflate(radius),
-                        entity -> entity != target && entity.distanceToSqr(target) <= radius * radius
-                            && validTarget(attacker, entity))) {
-                    nearby.hurtServer(level, attacker.damageSources().playerAttack(attacker), event.getAmount());
-                }
-            } finally {
-                BLADE_STAFF_AOE_DAMAGE.set(false);
-            }
-        }
-        PendingMeleeAttack pending = PENDING_MELEE.remove(attacker.getUUID());
-        boolean fullyCharged = pending != null && pending.fullyCharged
-            && pending.kind == arsenal.kind() && pending.targetId == target.getId()
-            && attacker.level().getGameTime() - pending.gameTime <= 1L;
-        if (arsenal.kind() == WeaponKind.MORNING_STAR && fullyCharged) {
-            MobEffectInstance current = target.getEffect(ModEffects.ARMOR_FRACTURE.getHolder().orElseThrow());
-            int next = Math.min(arsenal.tier().fractureCap, current == null ? 1 : current.getAmplifier() + 2);
-            int duration = target instanceof Player ? 200 : 600;
-            target.addEffect(new MobEffectInstance(ModEffects.ARMOR_FRACTURE.getHolder().orElseThrow(),
-                duration, next - 1, false, true, true));
-            if (attacker.level() instanceof ServerLevel level) VisualEffects.armorFracture(level, target, next);
-        }
-        if (arsenal.kind() == WeaponKind.SCIMITAR) {
-            int amplifier = arsenal.tier().ramBreakLevel >= 3 ? 1 : 0;
-            target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 200,
-                amplifier, false, true, true));
-        }
-        if (arsenal.kind() == WeaponKind.CLAWS) updateClawChain(event, attacker, target, pending);
-    }
+         }
+      }
+   }
 
-    /** Paired claws trade crowd control for combo consistency. */
-    public static void onLivingKnockBack(LivingKnockBackEvent event) {
-        if (event.getEntity().getLastDamageSource() != null
-            && event.getEntity().getLastDamageSource().getEntity() instanceof Player player
-            && hasMatchingClaws(player)) event.setStrength(event.getStrength() * 0.5F);
-    }
-
-    public static boolean onAttackEntity(AttackEntityEvent event) {
-        Player player = event.getEntity();
-        if (player.getMainHandItem().getItem() instanceof ArsenalShieldItem shield
-            && shield.shieldType() == ArsenalShieldItem.Type.SUN_WAR) {
+   public static boolean onAttackEntity(AttackEntityEvent event) {
+      Player player = event.getEntity();
+      if (player.getMainHandItem().getItem() instanceof ArsenalShieldItem shield && shield.shieldType() == ArsenalShieldItem.Type.SUN_WAR) {
+         if (!player.getOffhandItem().isEmpty()) {
+            return true;
+         } else {
             if (!player.level().isClientSide()) {
-                PENDING_BULWARK.put(player.getUUID(), new PendingBulwarkAttack(event.getTarget().getId(),
-                    player.level().getGameTime(), attackChargeMultiplier(player)));
+               PENDING_BULWARK.put(
+                  player.getUUID(),
+                  new CombatEvents.PendingBulwarkAttack(event.getTarget().getId(), player.level().getGameTime(), attackChargeMultiplier(player))
+               );
             }
+
             return false;
-        }
-        if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon)) return false;
-        if (weapon.kind() == WeaponKind.BLADE_STAFF
-            && BLADE_STAFF_REFLECT_UNTIL.getOrDefault(player.getUUID(), Long.MIN_VALUE) >= player.level().getGameTime()) return true;
-        if (weapon.kind() == WeaponKind.FLAIL || weapon.kind() == WeaponKind.BALL_AND_CHAIN
-            || weapon.kind() == WeaponKind.MORNING_STAR) return true;
-        boolean piercedFrames = weapon.kind() == WeaponKind.CLAWS
+         }
+      } else if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon)) {
+         return false;
+      } else if (weapon.kind() != WeaponKind.FLAIL && weapon.kind() != WeaponKind.BALL_AND_CHAIN) {
+         if (!player.level().isClientSide() && (weapon.kind() == WeaponKind.MORNING_STAR || weapon.kind() == WeaponKind.CLAWS)) {
+            int luna = weapon.kind() == WeaponKind.MORNING_STAR ? ArsenalEnchantments.level(player, player.getMainHandItem(), "luna") : 0;
+            float fullThreshold = 0.9F * (1.0F - 0.25F * luna);
+            PENDING_MELEE.put(
+               player.getUUID(),
+               new CombatEvents.PendingMeleeAttack(
+                  event.getTarget().getId(), player.level().getGameTime(), weapon.kind(), player.getAttackStrengthScale(0.5F) >= fullThreshold, 0
+               )
+            );
+         }
+
+         if (weapon.kind() == WeaponKind.CLAWS
             && event.getTarget() instanceof LivingEntity target
-            && !player.level().isClientSide() && player.getAttackStrengthScale(0.5F) >= 1.0F
-            && hasMatchingClaws(player);
-        if (piercedFrames && event.getTarget() instanceof LivingEntity target) target.invulnerableTime = 0;
-        if (!player.level().isClientSide() && (weapon.kind() == WeaponKind.MORNING_STAR
-            || weapon.kind() == WeaponKind.CLAWS)) {
-            PENDING_MELEE.put(player.getUUID(), new PendingMeleeAttack(event.getTarget().getId(),
-                player.level().getGameTime(), weapon.kind(), player.getAttackStrengthScale(0.5F) >= 1.0F, 0,
-                piercedFrames));
-        }
-        return false;
-    }
+            && !player.level().isClientSide()
+            && player.getAttackStrengthScale(0.5F) >= 0.9F
+            && clawPierceReady(player, target)) {
+            target.invulnerableTime = 0;
+            markClawPierce(player, target);
+         }
 
-    public static boolean onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
-        return event.getEntity().getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon
-            && (weapon.kind() == WeaponKind.FLAIL || weapon.kind() == WeaponKind.BALL_AND_CHAIN
-                || weapon.kind() == WeaponKind.MORNING_STAR);
-    }
+         return false;
+      } else {
+         return true;
+      }
+   }
 
-    public static boolean onEntityJoin(EntityJoinLevelEvent event) {
-        if (event.getEntity() instanceof Display.ItemDisplay display
-            && display.getPersistentData().getBooleanOr(ServerWeaponVisuals.VISUAL_TAG, false)) return true;
-        return event.getEntity() instanceof ItemEntity item
+   public static boolean onLeftClickBlock(LeftClickBlock event) {
+      return event.getEntity().getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon
+         && (weapon.kind() == WeaponKind.FLAIL || weapon.kind() == WeaponKind.BALL_AND_CHAIN);
+   }
+
+   public static boolean onEntityJoin(EntityJoinLevelEvent event) {
+      WorldEquipmentCompat.onEntityJoin(event);
+      return event.getEntity() instanceof ItemDisplay display && display.getPersistentData().getBooleanOr("ArsenalTransientWeaponVisual", false)
+         ? true
+         : event.getEntity() instanceof ItemEntity item
             && item.getItem().getItem() instanceof ArsenalWeaponItem weapon
             && weapon.kind() == WeaponKind.LINKED_CLAWS;
-    }
+   }
 
-    private static boolean isDirectMelee(DamageSource source) {
-        return source.getEntity() instanceof LivingEntity
-            && source.getDirectEntity() == source.getEntity()
-            && !source.is(DamageTypeTags.IS_PROJECTILE)
-            && !source.is(DamageTypeTags.IS_EXPLOSION)
-            && !source.is(DamageTypeTags.IS_FIRE)
-            && !source.is(DamageTypeTags.WITCH_RESISTANT_TO)
-            && !source.is(DamageTypes.THORNS)
-            && !source.is(DamageTypes.SONIC_BOOM);
-    }
+   public static void handleControl(ServerPlayer player, byte action, boolean active) {
+      if (action == 1) {
+         flailControl(player, active);
+      } else if (action == 2) {
+         ballControl(player, active);
+      } else if (action == 3) {
+         ramControl(player, active);
+      } else if (action == 4) {
+         bulwarkBash(player);
+      } else if (action == 5) {
+         clawAttack(player);
+      } else if (action == 9) {
+         clawMainAttack(player);
+      } else if (action == 10) {
+         morningStarControl(player, active);
+      } else if (action == 11) {
+         scimitarAttack(player, active);
+      } else if (action == 12) {
+         bulwarkMenuGuard(player, active);
+      } else if (action == 6) {
+         beginStaffReflection(player);
+      } else if (action == 7) {
+         scimitarBash(player);
+      } else if (action == 8) {
+         tartsyBash(player);
+      } else if (action == 13) {
+         ballWindBoost(player, active);
+      }
+   }
 
-    public static void handleControl(ServerPlayer player, byte action, boolean active) {
-        if (action == ModNetwork.FLAIL) flailControl(player, active);
-        else if (action == ModNetwork.BALL_CHAIN) ballControl(player, active);
-        else if (action == ModNetwork.RAM) ramControl(player, active);
-        else if (action == ModNetwork.BULWARK_BASH) bulwarkBash(player);
-        else if (action == ModNetwork.CLAW) clawAttack(player);
-        else if (action == ModNetwork.CLAW_MAIN) clawMainAttack(player);
-        else if (action == ModNetwork.MORNING_STAR) morningStarControl(player, active);
-        else if (action == ModNetwork.BULWARK_ATTACK) bulwarkAttack(player, active);
-        else if (action == ModNetwork.BULWARK_MENU_GUARD) bulwarkMenuGuard(player, active);
-        else if (action == ModNetwork.SCIMITAR_ATTACK) scimitarAttack(player, active);
-        else if (action == ModNetwork.BALL_WIND_BOOST) ballWindBoost(player, active);
-        else if (action == ModNetwork.TARTSY_BASH) tartsyBash(player);
-        else if (action == ModNetwork.BLADE_STAFF_ATTACK) bladeStaffAttack(player);
-        else if (action == ModNetwork.BLADE_STAFF_REFLECT) beginBladeStaffReflection(player);
-    }
-
-    private static void beginBladeStaffReflection(ServerPlayer player) {
-        ItemStack stack = player.getMainHandItem();
-        if (!(stack.getItem() instanceof ArsenalWeaponItem weapon)
-            || weapon.kind() != WeaponKind.BLADE_STAFF || !player.getOffhandItem().isEmpty()
-            || player.getCooldowns().isOnCooldown(stack)
-            || BLADE_STAFF_REFLECT_UNTIL.containsKey(player.getUUID())) return;
-        BLADE_STAFF_REFLECT_UNTIL.put(player.getUUID(), player.level().getGameTime() + 20L);
-        BLADE_STAFF_EFFECT_BASELINE.put(player.getUUID(), harmfulEffects(player));
-        player.startUsingItem(InteractionHand.MAIN_HAND);
-    }
-
-    private static void tartsyBash(ServerPlayer player) {
-        ItemStack stack = player.getUseItem();
-        if (!(stack.getItem() instanceof ArsenalShieldItem shield)
-            || shield.shieldType() != ArsenalShieldItem.Type.TARTSY
-            || player.getCooldowns().isOnCooldown(stack)) return;
-        Vec3 look = player.getLookAngle().multiply(1.0D, 0.0D, 1.0D);
-        if (look.lengthSqr() < 0.001D) return;
-        look = look.normalize();
-        player.setDeltaMovement(look.x * 1.0125D, 0.12D, look.z * 1.0125D);
-        player.hurtMarked = true;
-        long now = player.level().getGameTime();
-        TARTSY_DASH_UNTIL.put(player.getUUID(), now + 20L);
-        TARTSY_DASH_HITS.put(player.getUUID(), new HashSet<>());
-        player.getCooldowns().addCooldown(stack, recoveryCooldown(player, stack, 80));
-        player.stopUsingItem();
-    }
-
-    private static void bladeStaffAttack(ServerPlayer player) {
-        ItemStack stack = player.getMainHandItem();
-        if (!(stack.getItem() instanceof ArsenalWeaponItem weapon) || weapon.kind() != WeaponKind.BLADE_STAFF
-            || !player.getOffhandItem().isEmpty() || player.isUsingItem()
-            || player.getAttackStrengthScale(0.5F) < 0.95F) return;
-        LivingEntity target = clawTarget(player);
-        player.swing(InteractionHand.MAIN_HAND, true);
-        if (target != null) player.attack(target);
-    }
-
-    private static void clawMainAttack(ServerPlayer player) {
-        if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem claws)
-            || claws.kind() != WeaponKind.CLAWS) return;
-        LivingEntity target = clawTarget(player);
-        player.swing(InteractionHand.MAIN_HAND, true);
-        if (target != null) player.attack(target);
-    }
-
-    private static void clawAttack(ServerPlayer player) {
-        if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem claws) || claws.kind() != WeaponKind.CLAWS
-            || !(player.getOffhandItem().getItem() instanceof ArsenalWeaponItem linked) || linked.kind() != WeaponKind.LINKED_CLAWS) return;
-        LivingEntity target = clawTarget(player);
-        player.swing(InteractionHand.OFF_HAND, true);
-        long now = player.level().getGameTime();
-        long previous = LAST_CLAW_OFFHAND.getOrDefault(player.getUUID(), Long.MIN_VALUE);
-        double attackSpeed = Math.max(0.1D, player.getAttributeValue(Attributes.ATTACK_SPEED));
-        double cooldownTicks = 20.0D / attackSpeed;
-        float strength = previous == Long.MIN_VALUE ? 1.0F
-            : (float)Math.max(0.0D, Math.min(1.0D, (now - previous + 0.5D) / cooldownTicks));
-        LAST_CLAW_OFFHAND.put(player.getUUID(), now);
-        if (target == null) return;
-        boolean pierceFrames = strength >= 1.0F;
-        if (pierceFrames) {
-            target.invulnerableTime = 0;
-        }
-        ServerLevel level = (ServerLevel)player.level();
-        float baseDamage = (float)player.getAttributeValue(Attributes.ATTACK_DAMAGE);
-        float damage = baseDamage * (0.2F + strength * strength * 0.8F);
-        ItemStack linkedStack = player.getOffhandItem();
-        DamageSource source = player.damageSources().playerAttack(player);
-        damage = EnchantmentHelper.modifyDamage(level, linkedStack, target, source, damage);
-        float enchantedKnockback = EnchantmentHelper.modifyKnockback(level, linkedStack, target, source, 0.0F);
-        PENDING_MELEE.put(player.getUUID(), new PendingMeleeAttack(target.getId(), now,
-            WeaponKind.CLAWS, strength >= 0.9F, 1, pierceFrames));
-        if (target.hurtServer(level, source, damage)) {
-            if (enchantedKnockback > 0.0F) {
-                double yaw = Math.toRadians(player.getYRot());
-                target.knockback(enchantedKnockback, Math.sin(yaw), -Math.cos(yaw));
+   private static void clawAttack(ServerPlayer player) {
+      if (player.getMainHandItem().getItem() instanceof ArsenalWeaponItem claws
+         && claws.kind() == WeaponKind.CLAWS
+         && player.getOffhandItem().getItem() instanceof ArsenalWeaponItem linked
+         && linked.kind() == WeaponKind.LINKED_CLAWS) {
+         double reach = player.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE);
+         Vec3 from = player.getEyePosition();
+         Vec3 to = from.add(player.getLookAngle().scale(reach));
+         EntityHitResult hitResult = ProjectileUtil.getEntityHitResult(
+            player,
+            from,
+            to,
+            player.getBoundingBox().expandTowards(player.getLookAngle().scale(reach)).inflate(1.0),
+            entity -> entity instanceof LivingEntity living && validTarget(player, living),
+            reach * reach
+         );
+         player.swing(InteractionHand.OFF_HAND, true);
+         long now = player.level().getGameTime();
+         long previous = LAST_CLAW_OFFHAND.getOrDefault(player.getUUID(), Long.MIN_VALUE);
+         double attackSpeed = Math.max(0.1, player.getAttributeValue(Attributes.ATTACK_SPEED));
+         double cooldownTicks = 20.0 / attackSpeed;
+         float strength = previous == Long.MIN_VALUE ? 1.0F : (float)Math.max(0.0, Math.min(1.0, (now - previous + 0.5) / cooldownTicks));
+         LAST_CLAW_OFFHAND.put(player.getUUID(), now);
+         if (hitResult != null && hitResult.getEntity() instanceof LivingEntity target) {
+            boolean pierceFrames = strength >= 0.9F && clawPierceReady(player, target);
+            if (pierceFrames) {
+               target.invulnerableTime = 0;
+               markClawPierce(player, target);
             }
-            EnchantmentHelper.doPostAttackEffectsWithItemSource(level, target, source, linkedStack);
-            player.getMainHandItem().hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
-            syncClawPair(player);
-            level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_STRONG, SoundSource.PLAYERS, 1.0F, 1.15F);
-        }
-    }
 
-    private static void bulwarkAttack(ServerPlayer player, boolean offhand) {
-        InteractionHand hand = offhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-        ItemStack stack = player.getItemInHand(hand);
-        if (!(stack.getItem() instanceof ArsenalShieldItem shield)
-            || shield.shieldType() != ArsenalShieldItem.Type.SUN_WAR
-            || (offhand && !player.getMainHandItem().isEmpty())) return;
-        if (player.getAttackStrengthScale(0.5F) < 0.95F) return;
-        LivingEntity target = clawTarget(player);
-        player.swing(hand, true);
-        if (target != null) {
-            ServerLevel level = (ServerLevel)player.level();
-            float amount = bulwarkDamage(player) * attackChargeMultiplier(player);
-            if (target.hurtServer(level, player.damageSources().playerAttack(player), amount)) {
-                damage(stack, player, 1);
-                level.playSound(null, target.blockPosition(), SoundEvents.SHIELD_BLOCK.value(),
-                    SoundSource.PLAYERS, 0.8F, 0.82F);
+            ServerLevel level = player.level();
+            float baseDamage = (float)player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+            float damage = baseDamage * (0.2F + strength * strength * 0.8F);
+            ItemStack linkedStack = player.getOffhandItem();
+            DamageSource source = player.damageSources().playerAttack(player);
+            damage = EnchantmentHelper.modifyDamage(level, linkedStack, target, source, damage);
+            float enchantedKnockback = EnchantmentHelper.modifyKnockback(level, linkedStack, target, source, 0.0F);
+            PENDING_MELEE.put(player.getUUID(), new CombatEvents.PendingMeleeAttack(target.getId(), now, WeaponKind.CLAWS, strength >= 0.9F, 1));
+            if (target.hurtServer(level, source, damage)) {
+               if (enchantedKnockback > 0.0F) {
+                  double yaw = Math.toRadians(player.getYRot());
+                  target.knockback(enchantedKnockback, Math.sin(yaw), -Math.cos(yaw));
+               }
+
+               EnchantmentHelper.doPostAttackEffectsWithItemSource(level, target, source, linkedStack);
+               player.getMainHandItem().hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+               syncClawPair(player);
+               level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_STRONG, SoundSource.PLAYERS, 1.0F, 1.15F);
+               if (pierceFrames) {
+                  level.playSound(null, target.blockPosition(), SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 0.9F, 1.35F);
+               }
             }
-        }
-        player.resetAttackStrengthTicker();
-    }
+         }
+      }
+   }
 
-    private static void bulwarkMenuGuard(ServerPlayer player, boolean active) {
-        if (!active) {
-            if (player.isUsingItem() && player.getUseItem().getItem() instanceof ArsenalShieldItem shield
-                && shield.shieldType() == ArsenalShieldItem.Type.SUN_WAR) player.stopUsingItem();
-            return;
-        }
-        ItemStack bulwark = equippedShield(player, ArsenalShieldItem.Type.SUN_WAR);
-        if (bulwark.isEmpty() || !otherHandEmpty(player, bulwark)) return;
-        player.startUsingItem(player.getMainHandItem() == bulwark
-            ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND);
-    }
+   private static void clawMainAttack(ServerPlayer player) {
+      if (player.getMainHandItem().getItem() instanceof ArsenalWeaponItem claws && claws.kind() == WeaponKind.CLAWS) {
+         LivingEntity target = targetInReach(player, player.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE));
+         player.swing(InteractionHand.MAIN_HAND, true);
+         if (target != null) {
+            player.attack(target);
+         }
+      }
+   }
 
-    private static void scimitarAttack(ServerPlayer player, boolean offhand) {
-        InteractionHand hand = offhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-        ItemStack stack = player.getItemInHand(hand);
-        if (!(stack.getItem() instanceof ArsenalWeaponItem weapon)
-            || weapon.kind() != WeaponKind.SCIMITAR) return;
-        boolean dual = hasDualScimitars(player);
-        if (!offhand && !dual) return; // ordinary main-hand scimitars use vanilla attacks
-        long now = player.level().getGameTime();
-        long previous = LAST_SCIMITAR_ATTACK.getOrDefault(player.getUUID(), Long.MIN_VALUE);
-        double attackSpeed = offhand && !dual ? offhandScimitarAttackSpeed(player)
-            : player.getAttributeValue(Attributes.ATTACK_SPEED);
-        double cooldown = 20.0D / Math.max(0.1D, attackSpeed);
-        if (previous != Long.MIN_VALUE && now >= previous && now - previous + 0.5D < cooldown) return;
-        LAST_SCIMITAR_ATTACK.put(player.getUUID(), now);
-        LivingEntity target = clawTarget(player);
-        player.swing(hand, true);
-        if (target != null) {
-            ServerLevel level = (ServerLevel)player.level();
-            DamageSource source = stack.getDamageSource(player,
-                () -> player.damageSources().playerAttack(player));
-            float attributeDamage = (float)player.getAttributeValue(Attributes.ATTACK_DAMAGE);
-            if (offhand) {
-                // Preserve Strength and other external attack modifiers while
-                // replacing the main weapon's contribution with this offhand blade.
-                attributeDamage -= mainHandWeaponAddedDamage(player);
-                attributeDamage += ModItems.roundedScimitarDamage(weapon.tier()) - 1.0F;
+   public static void onPlayerTick(Post event) {
+      Player player = event.player();
+      if (!player.level().isClientSide() && player instanceof ServerPlayer server) {
+         pairClaws(player);
+         updateScimitarGuardModels(player);
+         updateBulwarkMovement(player);
+         updateBall(server);
+         updateRam(server);
+         updateMorningStar(server);
+         updateTartsyDash(server);
+         long now = player.level().getGameTime();
+         if (now - LAST_STRAIN_DECAY.getOrDefault(player.getUUID(), now) >= 20L) {
+            LAST_STRAIN_DECAY.put(player.getUUID(), now);
+            GUARD_STRAIN.computeIfPresent(player.getUUID(), (id, value) -> Math.max(0, value - 1));
+         }
+
+         Long reflectUntil = STAFF_REFLECT_UNTIL.get(player.getUUID());
+         if (reflectUntil != null && player.level().getGameTime() >= reflectUntil) {
+            STAFF_REFLECT_UNTIL.remove(player.getUUID());
+            setBladeStaffActive(player, false);
+            if (!STAFF_REFLECTED.remove(player.getUUID())) {
+               addBladeStaffCooldown(player, recoveryCooldown(player, player.getMainHandItem(), 60));
             }
-            float amount = EnchantmentHelper.modifyDamage(level, stack, target, source, attributeDamage);
-            if (target.hurtServer(level, source, amount)) {
-                int amplifier = weapon.tier().ramBreakLevel >= 3 ? 1 : 0;
-                target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 200,
-                    amplifier, false, true, true));
-                EnchantmentHelper.doPostAttackEffectsWithItemSource(level, target, source, stack);
-                damage(stack, player, 1);
-                level.playSound(null, target.blockPosition(), SoundEvents.PLAYER_ATTACK_STRONG,
-                    SoundSource.PLAYERS, 0.85F, offhand ? 1.08F : 0.98F);
+
+            if (player.isUsingItem() && player.getUseItem().getItem() instanceof ArsenalWeaponItem active && active.kind() == WeaponKind.BLADE_STAFF) {
+               player.stopUsingItem();
             }
-        }
-        // A lone off-hand Scimitar has an independent cooldown and must not
-        // drain or reset the main-hand Blade Staff's vanilla attack bar.
-        if (dual || !offhand) player.resetAttackStrengthTicker();
-    }
+         }
+      }
+   }
 
-    private static float mainHandWeaponAddedDamage(Player player) {
-        return (float)itemAttributeContribution(player, player.getMainHandItem(), Attributes.ATTACK_DAMAGE);
-    }
-
-    private static double offhandScimitarAttackSpeed(Player player) {
-        double current = player.getAttributeValue(Attributes.ATTACK_SPEED);
-        double mainContribution = itemAttributeContribution(player, player.getMainHandItem(), Attributes.ATTACK_SPEED);
-        return Math.max(0.1D, current - mainContribution + WeaponKind.SCIMITAR.speedModifier);
-    }
-
-    private static double itemAttributeContribution(Player player, ItemStack stack,
-            net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute) {
-        double base = player.getAttributeBaseValue(attribute);
-        ItemAttributeModifiers modifiers = stack.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS,
-            ItemAttributeModifiers.EMPTY);
-        return modifiers.compute(attribute, base, EquipmentSlot.MAINHAND) - base;
-    }
-
-    private static LivingEntity clawTarget(ServerPlayer player) {
-        double reach = player.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE);
-        Vec3 from = player.getEyePosition(), to = from.add(player.getLookAngle().scale(reach));
-        EntityHitResult hit = ProjectileUtil.getEntityHitResult(player, from, to,
-            player.getBoundingBox().expandTowards(player.getLookAngle().scale(reach)).inflate(1.0D),
-            entity -> entity instanceof LivingEntity living && validTarget(player, living), reach * reach);
-        return hit != null && hit.getEntity() instanceof LivingEntity living ? living : null;
-    }
-
-    private static boolean hasMatchingClaws(Player player) {
-        if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem main)
-            || main.kind() != WeaponKind.CLAWS) return false;
-        return player.getOffhandItem().getItem() instanceof ArsenalWeaponItem linked
-            && linked.kind() == WeaponKind.LINKED_CLAWS && linked.tier() == main.tier();
-    }
-
-    private static boolean hasDualScimitars(Player player) {
-        return player.getMainHandItem().getItem() instanceof ArsenalWeaponItem main
-            && player.getOffhandItem().getItem() instanceof ArsenalWeaponItem off
-            && main.kind() == WeaponKind.SCIMITAR && off.kind() == WeaponKind.SCIMITAR;
-    }
-
-    private static boolean otherHandEmpty(Player player, ItemStack held) {
-        return player.getMainHandItem() == held
-            ? player.getOffhandItem().isEmpty() : player.getMainHandItem().isEmpty();
-    }
-
-    private static boolean directedShieldBlocks(Player player, DamageSource source) {
-        Vec3 sourcePosition = source.getSourcePosition();
-        if (sourcePosition == null || !sunWarBlocks(source)) return false;
-        Vec3 incoming = sourcePosition.subtract(player.position()).multiply(1.0D, 0.0D, 1.0D);
-        Vec3 facing = player.getViewVector(1.0F).multiply(1.0D, 0.0D, 1.0D);
-        if (incoming.lengthSqr() < 0.0001D || facing.lengthSqr() < 0.0001D) return true;
-        return incoming.normalize().dot(facing.normalize()) > 0.0D;
-    }
-
-    private static double horizontalDistanceSqr(Player player, LivingEntity target) {
-        double x = target.getX() - player.getX(), z = target.getZ() - player.getZ();
-        return x * x + z * z;
-    }
-
-    /** Adds Long Chain only along the horizontal projection of the attack. */
-    private static Vec3 horizontalLongChainPath(Player player, ItemStack stack, double configuredDistance) {
-        double bonus = Math.min(configuredDistance - 0.01D,
-            ChainWeaponStats.longChainBonus(player, stack));
-        double baseDistance = Math.max(0.01D, configuredDistance - bonus);
-        Vec3 look = player.getLookAngle().normalize();
-        Vec3 horizontal = new Vec3(look.x, 0.0D, look.z);
-        if (horizontal.lengthSqr() < 0.0001D) return look.scale(baseDistance);
-        return look.scale(baseDistance).add(horizontal.normalize().scale(bonus));
-    }
-
-    public static void onPlayerTick(TickEvent.PlayerTickEvent.Post event) {
-        Player player = event.player();
-        if (player.level().isClientSide() || !(player instanceof ServerPlayer server)) return;
-        pairClaws(player);
-        updateBulwarkMovement(player);
-        updateOccupiedHandAttackPenalty(player);
-        updateDualScimitarAttackSpeed(player);
-        updateScimitarGuardModels(player);
-        updateBall(server);
-        updateRam(server);
-        updateMorningStar(server);
-        updateTartsyDash(server);
-        updateBladeStaff(server);
-    }
-
-    private static void updateTartsyDash(ServerPlayer player) {
-        long now = player.level().getGameTime();
-        Long until = TARTSY_DASH_UNTIL.get(player.getUUID());
-        if (until == null) return;
-        if (now > until) {
-            TARTSY_DASH_UNTIL.remove(player.getUUID());
-            TARTSY_DASH_HITS.remove(player.getUUID());
-            return;
-        }
-        Set<Integer> hit = TARTSY_DASH_HITS.computeIfAbsent(player.getUUID(), ignored -> new HashSet<>());
-        ServerLevel level = (ServerLevel)player.level();
-        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class,
-                player.getBoundingBox().inflate(.65D, .35D, .65D), target -> validTarget(player, target))) {
-            if (!hit.add(target.getId())) continue;
-            if (target.hurtServer(level, player.damageSources().playerAttack(player), 2.0F)) {
-                target.addEffect(new MobEffectInstance(ModEffects.STUNNED.getHolder().orElseThrow(), 20, 0, false, true, true));
-                target.knockback(.55D, player.getX() - target.getX(), player.getZ() - target.getZ());
-                player.getPersistentData().putBoolean(TARTSY_CRIT, true);
-            }
-        }
-    }
-
-    private static void updateBladeStaff(ServerPlayer player) {
-        updateReflectedEffects(player);
-        ItemStack stack = player.getMainHandItem();
-        Long until = BLADE_STAFF_REFLECT_UNTIL.get(player.getUUID());
-        if (until == null) return;
-        long now = player.level().getGameTime();
-        boolean valid = stack.getItem() instanceof ArsenalWeaponItem weapon
-            && weapon.kind() == WeaponKind.BLADE_STAFF && player.getOffhandItem().isEmpty();
-        if (!valid) {
+   private static void flailControl(ServerPlayer player, boolean active) {
+      if (!active) {
+         setServerFlailSprite(player, ItemStack.EMPTY);
+         if (player.isUsingItem() && player.getUseItem().getItem() instanceof ArsenalWeaponItem activeWeapon && activeWeapon.kind() == WeaponKind.FLAIL) {
             player.stopUsingItem();
-            BLADE_STAFF_REFLECT_UNTIL.remove(player.getUUID());
-            BLADE_STAFF_EFFECT_BASELINE.remove(player.getUUID());
-            return;
-        }
-        if (now >= until) {
-            player.stopUsingItem();
-            player.getCooldowns().addCooldown(stack, recoveryCooldown(player, stack, 60));
-            BLADE_STAFF_REFLECT_UNTIL.remove(player.getUUID());
-            BLADE_STAFF_EFFECT_BASELINE.remove(player.getUUID());
-            return;
-        }
-        if (!PENDING_BLADE_STAFF_EFFECTS.containsKey(player.getUUID())) {
-            BLADE_STAFF_EFFECT_BASELINE.put(player.getUUID(), harmfulEffects(player));
-        }
-        if (!player.isUsingItem() || player.getUseItem() != stack)
-            player.startUsingItem(InteractionHand.MAIN_HAND);
-    }
-
-    private static double bladeStaffRadius(WeaponTier tier) {
-        // The modern tier list does not currently register Sentient, but retaining
-        // this tier-aware rule keeps its behavior correct when that material is ported.
-        return "sentient".equals(tier.id) ? 3.0D : 2.0D;
-    }
-
-    private static Map<Holder<MobEffect>, MobEffectInstance> harmfulEffects(LivingEntity entity) {
-        Map<Holder<MobEffect>, MobEffectInstance> effects = new HashMap<>();
-        for (MobEffectInstance effect : entity.getActiveEffects()) {
-            if (!effect.getEffect().value().isBeneficial()) {
-                effects.put(effect.getEffect(), copyEffect(effect));
+         }
+      } else if (player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon && weapon.kind() == WeaponKind.FLAIL) {
+         if (isBlockingConventionalShield(player)) {
+            setServerFlailSprite(player, ItemStack.EMPTY);
+         } else {
+            setServerFlailSprite(player, player.getMainHandItem());
+            if (!player.isUsingItem()) {
+               player.startUsingItem(InteractionHand.MAIN_HAND);
             }
-        }
-        return effects;
-    }
 
-    private static MobEffectInstance copyEffect(MobEffectInstance effect) {
-        return new MobEffectInstance(effect.getEffect(), effect.getDuration(), effect.getAmplifier(),
-            effect.isAmbient(), effect.isVisible(), effect.showIcon());
-    }
+            long now = player.level().getGameTime();
+            long previous = LAST_FLAIL.getOrDefault(player.getUUID(), -4611686018427387904L);
+            if (now - previous >= ArsenalEnchantments.rotationTicks(player, player.getMainHandItem())) {
+               LAST_FLAIL.put(player.getUUID(), now);
+               ServerLevel level = player.level();
+               ItemStack flail = player.getMainHandItem();
+               DamageSource source = flail.getDamageSource(player, () -> player.damageSources().playerAttack(player));
+               float attackStrength = player.getAttackStrengthScale(0.5F);
+               boolean hit = false;
 
-    private static void updateReflectedEffects(ServerPlayer defender) {
-        PendingEffectReflection pending = PENDING_BLADE_STAFF_EFFECTS.get(defender.getUUID());
-        if (pending == null) return;
-        transferReflectedEffects(defender, pending);
-        if (defender.level().getGameTime() >= pending.expiresAt || !pending.attacker.isAlive()) {
-            PENDING_BLADE_STAFF_EFFECTS.remove(defender.getUUID());
-        }
-    }
+               for (LivingEntity target : level.getEntitiesOfClass(
+                  LivingEntity.class, player.getBoundingBox().inflate(4.0), targetx -> validTarget(player, targetx) && player.hasLineOfSight(targetx)
+               )) {
+                  target.invulnerableTime = 0;
+                  hit |= target.hurtServer(level, source, effectiveMeleeDamage(player, target, source, attackStrength));
+               }
 
-    private static void transferReflectedEffects(Player defender,
-                                                   PendingEffectReflection pending) {
-        for (Map.Entry<Holder<MobEffect>, MobEffectInstance> entry :
-                harmfulEffects(defender).entrySet()) {
-            MobEffectInstance before = pending.baseline.get(entry.getKey());
-            MobEffectInstance after = entry.getValue();
-            boolean introduced = before == null || after.getAmplifier() > before.getAmplifier()
-                || after.getDuration() > before.getDuration() + 1;
-            if (!introduced) continue;
-            defender.removeEffect(entry.getKey());
-            if (before != null) defender.addEffect(copyEffect(before));
-            pending.attacker.addEffect(copyEffect(after));
-        }
-    }
+               if (hit) {
+                  flail.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+               }
 
-    private static final class PendingEffectReflection {
-        private final LivingEntity attacker;
-        private final Map<Holder<MobEffect>, MobEffectInstance> baseline;
-        private final long expiresAt;
+               player.resetAttackStrengthTicker();
+               level.playSound(
+                  null,
+                  player.blockPosition(),
+                  hit ? SoundEvents.PLAYER_ATTACK_SWEEP : SoundEvents.PLAYER_ATTACK_NODAMAGE,
+                  SoundSource.PLAYERS,
+                  hit ? 1.0F : 0.65F,
+                  0.82F
+               );
+               VisualEffects.flail(level, player, weapon.tier());
+            }
+         }
+      }
+   }
 
-        private PendingEffectReflection(LivingEntity attacker,
-                                        Map<Holder<MobEffect>, MobEffectInstance> baseline,
-                                        long expiresAt) {
-            this.attacker = attacker;
-            this.baseline = new HashMap<>(baseline);
-            this.expiresAt = expiresAt;
-        }
-    }
+   private static boolean isBlockingConventionalShield(Player player) {
+      if (!player.isUsingItem()) {
+         return false;
+      } else {
+         ItemStack active = player.getUseItem();
+         if (!active.isEmpty() && active.getItem().getUseAnimation(active) == ItemUseAnimation.BLOCK) {
+            Identifier id = BuiltInRegistries.ITEM.getKey(active.getItem());
+            return id == null || !"defenders".equals(id.getNamespace());
+         } else {
+            return false;
+         }
+      }
+   }
 
-    private static int recoveryCooldown(Player player, ItemStack stack, int base) {
-        int ticks = ModEnchantments.level(player, stack, ModEnchantments.RECOVERY) > 0
-            ? Math.max(1, base / 2) : base;
-        if (stack.getItem() instanceof ArsenalShieldItem
-            && ModEnchantments.level(player, stack, ModEnchantments.BREECHED) > 0) {
-            ticks *= 2;
-        }
-        return ticks;
-    }
+   private static float effectiveMeleeDamage(ServerPlayer player, LivingEntity target, DamageSource source, float attackStrength) {
+      float attributeDamage = (float)player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+      float scaledBase = attributeDamage * (0.2F + attackStrength * attackStrength * 0.8F);
+      float enchantedDamage = EnchantmentHelper.modifyDamage(player.level(), player.getMainHandItem(), target, source, attributeDamage);
+      return scaledBase + attackStrength * (enchantedDamage - attributeDamage);
+   }
 
-    private static int morningStarChargeTicks() {
-        return Math.max(1, (int)Math.ceil(ArsenalConfig.MORNING_STAR_CHARGE_SECONDS.get() * 20.0D));
-    }
+   private static void setServerFlailSprite(ServerPlayer player, ItemStack active) {
+      ItemStack previous = ACTIVE_FLAIL_SPRITES.remove(player.getUUID());
+      if (previous != null && previous != active) {
+         setFlailFlag(previous, false);
+      }
 
-    private static void morningStarControl(ServerPlayer player, boolean active) {
-        if (!active) {
-            releaseMorningStar(player);
-            return;
-        }
-        if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon)
-            || weapon.kind() != WeaponKind.MORNING_STAR) return;
-        MorningStarState state = MORNING_STARS.get(player.getUUID());
-        if (state == null) {
-            if (player.getAttackStrengthScale(0.5F) < 1.0F) return;
-            state = new MorningStarState(player.level().getGameTime(), weapon.tier());
+      if (!active.isEmpty()) {
+         setFlailFlag(active, true);
+         ACTIVE_FLAIL_SPRITES.put(player.getUUID(), active);
+      }
+   }
+
+   private static void setFlailFlag(ItemStack stack, boolean active) {
+      CustomModelData old = stack.getOrDefault(DataComponents.CUSTOM_MODEL_DATA, CustomModelData.EMPTY);
+      ArrayList<Boolean> flags = new ArrayList<>(old.flags());
+      if (flags.isEmpty()) {
+         flags.add(false);
+      }
+
+      if (flags.get(0) != active) {
+         flags.set(0, active);
+         stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(old.floats(), flags, old.strings(), old.colors()));
+      }
+   }
+
+   private static void ballControl(ServerPlayer player, boolean active) {
+      if (!active) {
+         releaseBall(player);
+      } else if (player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon
+         && weapon.kind() == WeaponKind.BALL_AND_CHAIN
+         && player.getOffhandItem().isEmpty()) {
+         CombatEvents.BallState state = BALLS.computeIfAbsent(player.getUUID(), id -> new CombatEvents.BallState(player.level().getGameTime()));
+         state.lastHeartbeat = player.level().getGameTime();
+         setFlailFlag(player.getMainHandItem(), true);
+      }
+   }
+
+   private static void ballWindBoost(ServerPlayer player, boolean active) {
+      CombatEvents.BallState state = BALLS.get(player.getUUID());
+      if (state != null && !state.releasing) {
+         state.windBoost = active && player.getOffhandItem().isEmpty();
+         if (state.windBoost) {
+            state.nextSwing = Math.min(state.nextSwing, player.level().getGameTime() + ballSwingTicks(player, player.getMainHandItem(), true));
+         }
+      }
+   }
+
+   private static int ballSwingTicks(Player player, ItemStack stack, boolean boosted) {
+      int normal = ArsenalEnchantments.rotationTicks(player, stack);
+      return Math.max(1, boosted ? (int)Math.ceil(normal * 0.5) : normal);
+   }
+
+   private static void morningStarControl(ServerPlayer player, boolean active) {
+      if (!active) {
+         releaseMorningStar(player);
+      } else if (player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon && weapon.kind() == WeaponKind.MORNING_STAR) {
+         CombatEvents.MorningStarState state = MORNING_STARS.get(player.getUUID());
+         if (state == null) {
+            if (player.getAttackStrengthScale(0.5F) < 1.0F) {
+               return;
+            }
+
+            state = new CombatEvents.MorningStarState(player.level().getGameTime(), weapon.tier());
             MORNING_STARS.put(player.getUUID(), state);
             player.startUsingItem(InteractionHand.MAIN_HAND);
-        }
-        state.lastHeartbeat = player.level().getGameTime();
-    }
+         }
 
-    private static void updateMorningStar(ServerPlayer player) {
-        MorningStarState state = MORNING_STARS.get(player.getUUID());
-        if (state == null) return;
-        if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon)
-            || weapon.kind() != WeaponKind.MORNING_STAR || weapon.tier() != state.tier
-            || player.level().getGameTime() - state.lastHeartbeat > 4L) {
+         state.lastHeartbeat = player.level().getGameTime();
+      }
+   }
+
+   private static int morningStarChargeTicks(Player player, ItemStack stack) {
+      int luna = ArsenalEnchantments.level(player, stack, "luna");
+      return Math.max(1, (int)Math.ceil(40.0 * (1.0 - 0.25 * luna)));
+   }
+
+   private static void updateMorningStar(ServerPlayer player) {
+      CombatEvents.MorningStarState state = MORNING_STARS.get(player.getUUID());
+      if (state != null) {
+         if (player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon
+            && weapon.kind() == WeaponKind.MORNING_STAR
+            && weapon.tier() == state.tier
+            && player.level().getGameTime() - state.lastHeartbeat <= 4L) {
+            if (!player.isUsingItem()) {
+               player.startUsingItem(InteractionHand.MAIN_HAND);
+            }
+
+            long elapsed = player.level().getGameTime() - state.started;
+            if (!state.chimed && elapsed >= morningStarChargeTicks(player, player.getMainHandItem())) {
+               state.chimed = true;
+               player.level().playSound(null, player.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.55F, 1.55F);
+            }
+
+            if (player.level().getGameTime() % 3L == 0L) {
+               double p = Math.min(1.0, (double)elapsed / morningStarChargeTicks(player, player.getMainHandItem()));
+               VisualEffects.morningStarCharge(player.level(), player, p);
+            }
+         } else {
             cancelMorningStar(player);
-            return;
-        }
-        if (!player.isUsingItem()) player.startUsingItem(InteractionHand.MAIN_HAND);
-        if (!state.chimed && player.level().getGameTime() - state.started >= morningStarChargeTicks()) {
-            state.chimed = true;
-            ((ServerLevel)player.level()).playSound(null, player.blockPosition(), SoundEvents.PLAYER_LEVELUP,
-                SoundSource.PLAYERS, 0.55F, 1.55F);
-        }
-        if (player.level().getGameTime() % 3L == 0L) {
-            double progress = Math.min(1.0D, Math.max(0.0D,
-                (player.level().getGameTime() - state.started) / (double)morningStarChargeTicks()));
-            VisualEffects.morningStarCharge((ServerLevel)player.level(), player, progress);
-        }
-    }
+         }
+      }
+   }
 
-    private static void cancelMorningStar(ServerPlayer player) {
-        MORNING_STARS.remove(player.getUUID());
-        if (player.isUsingItem() && player.getUseItem().getItem() instanceof ArsenalWeaponItem weapon
-            && weapon.kind() == WeaponKind.MORNING_STAR) player.stopUsingItem();
-    }
+   private static void cancelMorningStar(ServerPlayer player) {
+      MORNING_STARS.remove(player.getUUID());
+      if (player.isUsingItem() && player.getUseItem().getItem() instanceof ArsenalWeaponItem weapon && weapon.kind() == WeaponKind.MORNING_STAR) {
+         player.stopUsingItem();
+      }
+   }
 
-    private static void releaseMorningStar(ServerPlayer player) {
-        MorningStarState state = MORNING_STARS.remove(player.getUUID());
-        if (state == null) return;
-        if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon)
-            || weapon.kind() != WeaponKind.MORNING_STAR || weapon.tier() != state.tier) {
+   private static void releaseMorningStar(ServerPlayer player) {
+      CombatEvents.MorningStarState state = MORNING_STARS.remove(player.getUUID());
+      if (state != null) {
+         if (player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon && weapon.kind() == WeaponKind.MORNING_STAR && weapon.tier() == state.tier) {
+            ItemStack stack = player.getMainHandItem();
+            ServerLevel level = player.level();
+            long elapsed = Math.max(0L, player.level().getGameTime() - state.started);
+            int chargeTicks = morningStarChargeTicks(player, stack);
+            int quarters = Math.min(4, (int)Math.floor(elapsed * 4.0 / chargeTicks));
+            boolean full = elapsed >= chargeTicks;
+            float multiplier = 1.0F + quarters * 0.1F;
+            double reach = Math.max(3.0, player.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE));
+            Vec3 direction = player.getLookAngle().normalize();
+            Vec3 start = player.getEyePosition();
+            double sweep = Math.max(1.0, reach) * quarters / 4.0 * (1.0 + 0.25 * ArsenalEnchantments.level(player, stack, "luna"));
+            DamageSource source = player.damageSources().playerAttack(player);
+            boolean hit = false;
+
+            for (LivingEntity target : level.getEntitiesOfClass(
+               LivingEntity.class,
+               player.getBoundingBox().inflate(reach + 1.0, 1.75, reach + 1.0),
+               entity -> validTarget(player, entity) && player.hasLineOfSight(entity)
+            )) {
+               Vec3 relative = target.getBoundingBox().getCenter().subtract(start);
+               double forward = relative.dot(direction);
+               Vec3 sideways = relative.subtract(direction.scale(forward));
+               Vec3 horizontal = target.position().subtract(player.position()).multiply(1.0, 0.0, 1.0);
+               Vec3 lookH = direction.multiply(1.0, 0.0, 1.0);
+               if (lookH.lengthSqr() > 1.0E-4) {
+                  lookH = lookH.normalize();
+               }
+
+               double lateral = horizontal.dot(new Vec3(-lookH.z, 0.0, lookH.x));
+               boolean direct = forward >= -0.25 && forward <= reach + target.getBbWidth() && sideways.lengthSqr() <= 1.0;
+               boolean swept = quarters > 0
+                  && horizontal.dot(lookH) >= 0.0
+                  && horizontal.dot(lookH) <= reach
+                  && Math.abs(lateral) <= sweep + target.getBbWidth() * 0.5;
+               if (direct || swept) {
+                  float amount = EnchantmentHelper.modifyDamage(
+                     level, stack, target, source, (float)player.getAttributeValue(Attributes.ATTACK_DAMAGE) * multiplier
+                  );
+                  if (target.hurtServer(level, source, amount)) {
+                     hit = true;
+                     EnchantmentHelper.doPostAttackEffectsWithItemSource(level, target, source, stack);
+                     if (full) {
+                        applyMorningStarFracture(target, weapon.tier());
+                        if (level.getRandom().nextFloat() < 0.2F) {
+                           target.addEffect(new MobEffectInstance(ModEffects.STUNNED.getHolder().orElseThrow(), 60, 0, false, true, true));
+                        }
+                     }
+                  }
+               }
+            }
+
+            player.swing(InteractionHand.MAIN_HAND, true);
             player.stopUsingItem();
-            return;
-        }
-        long elapsed = Math.max(0L, player.level().getGameTime() - state.started);
-        int chargeTicks = morningStarChargeTicks();
-        boolean full = elapsed >= chargeTicks;
-        int quarters = Math.min(4, (int)Math.floor(elapsed * 4.0D / chargeTicks));
-        float multiplier = 1.0F + quarters * 0.10F;
-        ServerLevel level = (ServerLevel)player.level();
-        ItemStack stack = player.getMainHandItem();
-        DamageSource source = stack.getDamageSource(player, () -> player.damageSources().playerAttack(player));
-        double reach = player.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE);
-        Vec3 start = player.getEyePosition(), direction = player.getLookAngle().normalize();
-        Vec3 end = start.add(direction.scale(reach));
-        // Charge widens the strike laterally up to the weapon's current reach.
-        // It never extends the forward axis; reach still governs the ordinary
-        // center-line hit independently of charge.
-        double maximumSweep = Math.max(1.0D, reach);
-        double sweepRange = maximumSweep * quarters / 4.0D;
-        double queryRange = Math.max(reach, sweepRange + 1.0D);
-        AABB area = player.getBoundingBox().inflate(queryRange, 1.25D, queryRange);
-        ArrayList<LivingEntity> targets = new ArrayList<>();
-        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, area,
-                target -> validTarget(player, target) && player.hasLineOfSight(target))) {
-            Vec3 center = target.getBoundingBox().getCenter();
-            Vec3 relative = center.subtract(start);
-            double forward = relative.dot(direction);
-            Vec3 sideways = relative.subtract(direction.scale(forward));
-            double directWidth = 0.55D + target.getBbWidth() * 0.5D;
-            boolean direct = forward >= -0.25D && forward <= reach + target.getBbWidth()
-                && sideways.lengthSqr() <= directWidth * directWidth;
-
-            Vec3 horizontal = center.subtract(player.position()).multiply(1.0D, 0.0D, 1.0D);
-            Vec3 horizontalLook = direction.multiply(1.0D, 0.0D, 1.0D);
-            if (horizontalLook.lengthSqr() > 0.0001D) horizontalLook = horizontalLook.normalize();
-            double horizontalForward = horizontal.dot(horizontalLook);
-            Vec3 horizontalRight = new Vec3(-horizontalLook.z, 0.0D, horizontalLook.x);
-            double lateral = horizontal.dot(horizontalRight);
-            double allowedSweep = sweepRange + target.getBbWidth() * 0.5D;
-            // Charge widens only from side to side. The whole strip reaches as
-            // far forward as the weapon, but charging never lengthens that axis.
-            boolean swept = quarters > 0 && horizontalForward >= -target.getBbWidth() * 0.25D
-                && horizontalForward <= reach + target.getBbWidth() * 0.5D
-                && Math.abs(lateral) <= allowedSweep
-                && Math.abs(center.y - player.getY(0.5D)) <= 1.75D;
-            if (direct || swept) targets.add(target);
-        }
-        targets.sort(Comparator.comparingDouble(player::distanceToSqr));
-        boolean hit = false;
-        float attributeDamage = (float)player.getAttributeValue(Attributes.ATTACK_DAMAGE);
-        for (LivingEntity target : targets) {
-            float damage = EnchantmentHelper.modifyDamage(level, stack, target, source,
-                attributeDamage * multiplier);
-            if (!target.hurtServer(level, source, damage)) continue;
-            hit = true;
-            float knockback = EnchantmentHelper.modifyKnockback(level, stack, target, source, 0.0F);
-            if (knockback > 0.0F) target.knockback(knockback, -direction.x, -direction.z);
-            EnchantmentHelper.doPostAttackEffectsWithItemSource(level, target, source, stack);
-            if (full) {
-                applyMorningStarFracture(level, target, weapon);
-                if (level.getRandom().nextFloat() < 0.20F) {
-                    target.addEffect(new MobEffectInstance(ModEffects.STUNNED.getHolder().orElseThrow(),
-                        60, 0, false, true, true));
-                }
-            }
-        }
-        player.swing(InteractionHand.MAIN_HAND, true);
-        player.stopUsingItem();
-        player.resetAttackStrengthTicker();
-        if (sweepRange > 0.0D) VisualEffects.morningStarSweep(level, player, weapon.tier(),
-            sweepRange, reach);
-        if (hit) stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
-        level.playSound(null, player.blockPosition(), hit ? SoundEvents.PLAYER_ATTACK_SWEEP
-            : SoundEvents.PLAYER_ATTACK_NODAMAGE, SoundSource.PLAYERS, hit ? 1.0F : 0.65F,
-            full ? 0.72F : 0.92F);
-    }
-
-    private static void applyMorningStarFracture(ServerLevel level, LivingEntity target,
-            ArsenalWeaponItem weapon) {
-        MobEffectInstance current = target.getEffect(ModEffects.ARMOR_FRACTURE.getHolder().orElseThrow());
-        int next = Math.min(weapon.tier().fractureCap, current == null ? 1 : current.getAmplifier() + 2);
-        target.addEffect(new MobEffectInstance(ModEffects.ARMOR_FRACTURE.getHolder().orElseThrow(),
-            target instanceof Player ? 200 : 600, next - 1, false, true, true));
-        VisualEffects.armorFracture(level, target, next);
-    }
-
-    private static void flailControl(ServerPlayer player, boolean active) {
-        if (!active) {
-            setServerFlailSprite(player, ItemStack.EMPTY);
-            if (player.isUsingItem() && player.getUseItem().getItem() instanceof ArsenalWeaponItem activeWeapon
-                && activeWeapon.kind() == WeaponKind.FLAIL) player.stopUsingItem();
-            return;
-        }
-        if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon) || weapon.kind() != WeaponKind.FLAIL) return;
-        if (isBlockingConventionalShield(player)) {
-            setServerFlailSprite(player, ItemStack.EMPTY);
-            return;
-        }
-        setServerFlailSprite(player, player.getMainHandItem());
-        if (!player.isUsingItem()) player.startUsingItem(InteractionHand.MAIN_HAND);
-        long now = player.level().getGameTime(), previous = LAST_FLAIL.getOrDefault(player.getUUID(), Long.MIN_VALUE / 2);
-        if (now - previous < ChainWeaponStats.swingIntervalTicks(player, player.getMainHandItem())) return;
-        LAST_FLAIL.put(player.getUUID(), now);
-        ServerLevel level = (ServerLevel) player.level();
-        ItemStack flail = player.getMainHandItem();
-        DamageSource source = flail.getDamageSource(player, () -> player.damageSources().playerAttack(player));
-        float attackStrength = player.getAttackStrengthScale(0.5F);
-        boolean hit = false;
-        double radius = ChainWeaponStats.flailReach(player, flail);
-        double vertical = ChainWeaponStats.flailVerticalReach(player);
-        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class,
-                player.getBoundingBox().inflate(radius, vertical, radius),
-                target -> validTarget(player, target) && player.hasLineOfSight(target)
-                    && horizontalDistanceSqr(player, target) <= radius * radius
-                    && Math.abs(target.getY(0.5D) - player.getY(0.5D)) <= vertical)) {
-            target.invulnerableTime = 0;
-            hit |= target.hurtServer(level, source, effectiveMeleeDamage(player, target, source, attackStrength));
-        }
-        if (hit) flail.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
-        player.resetAttackStrengthTicker();
-        level.playSound(null, player.blockPosition(), hit ? SoundEvents.PLAYER_ATTACK_SWEEP : SoundEvents.PLAYER_ATTACK_NODAMAGE,
-            SoundSource.PLAYERS, hit ? 1.0F : 0.65F, 0.82F);
-        VisualEffects.flail(level, player, weapon.tier());
-    }
-
-    private static boolean isBlockingConventionalShield(Player player) {
-        if (!player.isUsingItem()) return false;
-        ItemStack active = player.getUseItem();
-        if (active.isEmpty() || active.getItem().getUseAnimation(active) != ItemUseAnimation.BLOCK) return false;
-        Identifier id = BuiltInRegistries.ITEM.getKey(active.getItem());
-        return id == null || !"defenders".equals(id.getNamespace());
-    }
-
-    private static float effectiveMeleeDamage(ServerPlayer player, LivingEntity target,
-            DamageSource source, float attackStrength) {
-        float attributeDamage = (float)player.getAttributeValue(Attributes.ATTACK_DAMAGE);
-        float scaledBase = attributeDamage * (0.2F + attackStrength * attackStrength * 0.8F);
-        float enchantedDamage = EnchantmentHelper.modifyDamage((ServerLevel)player.level(),
-            player.getMainHandItem(), target, source, attributeDamage);
-        return scaledBase + attackStrength * (enchantedDamage - attributeDamage);
-    }
-
-    private static void setServerFlailSprite(ServerPlayer player, ItemStack active) {
-        ItemStack previous = ACTIVE_FLAIL_SPRITES.remove(player.getUUID());
-        if (previous != null && previous != active) setFlailFlag(previous, false);
-        if (!active.isEmpty()) {
-            setFlailFlag(active, true);
-            ACTIVE_FLAIL_SPRITES.put(player.getUUID(), active);
-        }
-    }
-
-    private static void setFlailFlag(ItemStack stack, boolean active) {
-        CustomModelData old = stack.getOrDefault(DataComponents.CUSTOM_MODEL_DATA, CustomModelData.EMPTY);
-        ArrayList<Boolean> flags = new ArrayList<>(old.flags());
-        if (flags.isEmpty()) flags.add(false);
-        if (flags.get(0) == active) return;
-        flags.set(0, active);
-        stack.set(DataComponents.CUSTOM_MODEL_DATA,
-            new CustomModelData(old.floats(), flags, old.strings(), old.colors()));
-    }
-
-    private static void ballControl(ServerPlayer player, boolean active) {
-        if (!active) { releaseBall(player); return; }
-        if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon)
-            || weapon.kind() != WeaponKind.BALL_AND_CHAIN) return;
-        BallState state = BALLS.computeIfAbsent(player.getUUID(),
-            id -> new BallState(player.level().getGameTime(), weapon.tier()));
-        state.lastHeartbeat = player.level().getGameTime();
-        setFlailFlag(player.getMainHandItem(), true);
-    }
-
-    private static void ballWindBoost(ServerPlayer player, boolean active) {
-        BallState state = BALLS.get(player.getUUID());
-        if (state == null || state.releasing) return;
-        state.windBoost = active;
-        if (active) state.nextSwing = Math.min(state.nextSwing, player.level().getGameTime()
-            + ChainWeaponStats.swingIntervalTicks(player, player.getMainHandItem(), true));
-    }
-
-    private static void updateBall(ServerPlayer player) {
-        BallState state = BALLS.get(player.getUUID());
-        if (state == null) return;
-        if (state.releasing) { updateBallRelease(player, state); return; }
-        if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon)
-            || weapon.kind() != WeaponKind.BALL_AND_CHAIN || weapon.tier() != state.tier
-            ) {
-            cancelBall(player); return;
-        }
-        long now = player.level().getGameTime();
-        if (!player.isUsingItem()) player.startUsingItem(InteractionHand.MAIN_HAND);
-        if (now - state.lastHeartbeat > 3) { releaseBall(player); return; }
-        if (now >= state.nextSwing) {
-            int maxCharges = maxBallCharges(weapon.tier());
-            int previousCharge = state.charge;
-            state.nextSwing = now + ChainWeaponStats.swingIntervalTicks(player,
-                player.getMainHandItem(), state.windBoost);
-            state.charge = Math.min(maxCharges, state.charge + 1);
-            lineAttack(player, ChainWeaponStats.ballWindupReach(player, player.getMainHandItem()), 0.5F,
-                0.3F, false, true, weapon.tier());
-            ((ServerLevel)player.level()).playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
-                SoundSource.PLAYERS, 0.65F, 0.72F);
-            if (previousCharge < maxCharges && state.charge == maxCharges) {
-                ((ServerLevel)player.level()).playSound(null, player.blockPosition(), SoundEvents.PLAYER_LEVELUP,
-                    SoundSource.PLAYERS, 0.55F, 1.55F);
-                VisualEffects.ballFullCharge((ServerLevel)player.level(), player);
-            }
-        }
-        VisualEffects.ballWindup((ServerLevel)player.level(), player, weapon.tier(), state.charge);
-    }
-
-    private static void releaseBall(ServerPlayer player) {
-        BallState state = BALLS.get(player.getUUID());
-        if (state == null || state.releasing || state.charge <= 0) {
-            BALLS.remove(player.getUUID()); return;
-        }
-        if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon)
-            || weapon.kind() != WeaponKind.BALL_AND_CHAIN || weapon.tier() != state.tier
-            ) {
-            cancelBall(player); return;
-        }
-        state.releasing = true; state.releaseTick = player.level().getGameTime();
-        state.releaseDuration = ChainWeaponStats.ballReleaseAnimationTicks(player, player.getMainHandItem());
-        state.direction = player.getLookAngle().normalize();
-        WeaponTier tier = state.tier;
-        int maxCharges = maxBallCharges(tier);
-        int effectiveCharge = effectiveBallCharge(tier, state.charge);
-        double configuredReach = ChainWeaponStats.ballThrowReach(player,
-            player.getMainHandItem(), effectiveCharge);
-        Vec3 requestedPath = horizontalLongChainPath(player, player.getMainHandItem(), configuredReach);
-        state.direction = requestedPath.normalize();
-        double requestedDistance = requestedPath.length();
-        state.distance = stopDistance((ServerLevel)player.level(), player.getEyePosition(), state.direction,
-            requestedDistance);
-        AttackImpact impact = lineAttackAlong(player, state.direction, state.distance,
-            ballDamageMultiplier(tier, state.charge),
-            ballKnockback(tier, state.charge), state.charge >= maxCharges, true, tier);
-        boolean hitBlock = state.distance + 0.05D < requestedDistance;
-        Vec3 blockImpact = player.getEyePosition().add(state.direction.scale(state.distance));
-        playBallImpact(player, impact, hitBlock, blockImpact);
-        ((ServerLevel)player.level()).playSound(null, player.blockPosition(), SoundEvents.TRIDENT_THROW.value(),
-            SoundSource.PLAYERS, 0.9F, 0.72F);
-    }
-
-    private static void updateBallRelease(ServerPlayer player, BallState state) {
-        if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon)
-            || weapon.kind() != WeaponKind.BALL_AND_CHAIN || weapon.tier() != state.tier
-            ) {
-            cancelBall(player); return;
-        }
-        long age = player.level().getGameTime() - state.releaseTick;
-        if (age >= state.releaseDuration / 2 && !state.returned) {
-            state.returned = true;
-            WeaponTier tier = state.tier;
-            AttackImpact impact = lineAttackAlong(player, state.direction, state.distance,
-                ballDamageMultiplier(tier, state.charge),
-                ballKnockback(tier, state.charge), false, true, tier);
-            playBallImpact(player, impact, false, Vec3.ZERO);
-            ((ServerLevel)player.level()).playSound(null, player.blockPosition(), SoundEvents.TRIDENT_RETURN,
-                SoundSource.PLAYERS, 0.9F, 0.78F);
-        }
-        if (age >= state.releaseDuration) {
-            BALLS.remove(player.getUUID());
-            setFlailFlag(player.getMainHandItem(), false); player.stopUsingItem();
-        }
-        else {
-            WeaponTier tier = state.tier;
-            double progress = age / (double)state.releaseDuration;
-            VisualEffects.ballRelease((ServerLevel)player.level(), player, tier, state, progress);
-        }
-    }
-
-    private static void cancelBall(ServerPlayer player) {
-        BALLS.remove(player.getUUID());
-        if (player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon
-            && weapon.kind() == WeaponKind.BALL_AND_CHAIN) setFlailFlag(player.getMainHandItem(), false);
-        if (player.isUsingItem()) player.stopUsingItem();
-    }
-
-    private static AttackImpact lineAttack(ServerPlayer player, double distance, float multiplier,
-            float knockback, boolean fracture, boolean applyEnchantments, WeaponTier tier) {
-        Vec3 path = horizontalLongChainPath(player, player.getMainHandItem(), distance);
-        return lineAttackAlong(player, path.normalize(), path.length(), multiplier,
-            knockback, fracture, applyEnchantments, tier);
-    }
-
-    private static AttackImpact lineAttackAlong(ServerPlayer player, Vec3 requestedDirection,
-            double distance, float multiplier, float knockback, boolean fracture,
-            boolean applyEnchantments, WeaponTier tier) {
-        ServerLevel level = (ServerLevel) player.level();
-        Vec3 start = player.getEyePosition().add(0, -0.55D, 0);
-        Vec3 direction = requestedDirection.normalize();
-        Vec3 end = start.add(direction.scale(stopDistance(level, start, direction, distance)));
-        AABB box = new AABB(start, end).inflate(0.75D, 1.0D, 0.75D);
-        float attributeDamage = (float)player.getAttributeValue(Attributes.ATTACK_DAMAGE);
-        float base = attributeDamage * multiplier;
-        ItemStack weapon = player.getMainHandItem();
-        DamageSource source = weapon.getDamageSource(player, () -> player.damageSources().playerAttack(player));
-        Vec3 firstHit = null;
-        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, box, target -> validTarget(player, target))) {
-            AABB targetBox = target.getBoundingBox().inflate(0.85D, 1.0D, 0.85D);
-            if (!targetBox.contains(start) && !targetBox.contains(end)
-                && targetBox.clip(start, end).isEmpty()) continue;
-            target.invulnerableTime = 0;
-            float damage = applyEnchantments
-                ? EnchantmentHelper.modifyDamage(level, weapon, target, source, base)
-                : base;
-            float finalKnockback = applyEnchantments
-                ? EnchantmentHelper.modifyKnockback(level, weapon, target, source, knockback)
-                : knockback;
-            if (target.hurtServer(level, source, damage)) {
-                if (firstHit == null) firstHit = target.getBoundingBox().getCenter();
-                target.knockback(finalKnockback, -direction.x, -direction.z);
-                if (applyEnchantments) EnchantmentHelper.doPostAttackEffectsWithItemSource(level, target, source, weapon);
-                player.getMainHandItem().hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
-                if (fracture) fractureArmor(target, tier);
-            }
-        }
-        return new AttackImpact(firstHit);
-    }
-
-    private static void playBallImpact(ServerPlayer player, AttackImpact impact, boolean hitBlock,
-            Vec3 blockImpact) {
-        ServerLevel level = (ServerLevel)player.level();
-        if (impact.position != null) {
-            level.playSound(null, BlockPos.containing(impact.position), SoundEvents.PLAYER_ATTACK_STRONG,
-                SoundSource.PLAYERS, 1.0F, 0.78F);
-        }
-        if (hitBlock) {
-            level.playSound(null, BlockPos.containing(blockImpact), SoundEvents.ANVIL_LAND,
-                SoundSource.PLAYERS, 0.525F, 1.25F);
-        }
-    }
-
-    private static void fractureArmor(LivingEntity target, WeaponTier tier) {
-        if (target instanceof Player) {
-            int amp = tier.armorPiercePercent() >= 100 ? 4 : tier.armorPiercePercent() >= 75 ? 2 : tier.armorPiercePercent() >= 50 ? 1 : 0;
-            target.addEffect(new MobEffectInstance(ModEffects.ARMOR_FRACTURE.getHolder().orElseThrow(), 200, amp));
-            return;
-        }
-        var armor = target.getAttribute(Attributes.ARMOR);
-        if (armor == null) return;
-        AttributeModifier old = armor.getModifier(PERMANENT_FRACTURE);
-        double oldAmount = old == null ? 0.0D : old.amount();
-        double reduction = Math.max(2.0D, Math.max(0.0D, armor.getValue()) * 0.10D);
-        armor.addOrReplacePermanentModifier(new AttributeModifier(PERMANENT_FRACTURE,
-            oldAmount - reduction, AttributeModifier.Operation.ADD_VALUE));
-    }
-
-    private static void ramControl(ServerPlayer player, boolean active) {
-        if (!active) {
-            RAMS.remove(player.getUUID());
-            if (player.isUsingItem()
-                && player.getUseItem().getItem() instanceof ArsenalWeaponItem weapon
-                && weapon.kind() == WeaponKind.BATTERING_RAM) player.stopUsingItem();
-            return;
-        }
-        if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon) || weapon.kind() != WeaponKind.BATTERING_RAM
-            || !player.getOffhandItem().isEmpty() || (!player.isCreative() && player.getFoodData().getFoodLevel() <= 6)) return;
-        RamState state = RAMS.get(player.getUUID());
-        if (state == null) {
-            state = new RamState(player.getYRot(), player.getXRot(), attackChargeMultiplier(player));
-            RAMS.put(player.getUUID(), state);
-            // A held ram is one continuous attack. Snapshot its strength first,
-            // then consume the cooldown exactly once when that ram begins.
             player.resetAttackStrengthTicker();
-        }
-        state.lastHeartbeat = player.level().getGameTime();
-    }
-
-    private static void updateRam(ServerPlayer player) {
-        RamState state = RAMS.get(player.getUUID());
-        if (state == null) return;
-        if (!(player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon) || weapon.kind() != WeaponKind.BATTERING_RAM
-            || !player.getOffhandItem().isEmpty() || player.level().getGameTime() - state.lastHeartbeat > 4
-            || (!player.isCreative() && player.getFoodData().getFoodLevel() <= 6)) {
-            RAMS.remove(player.getUUID()); if (player.isUsingItem()) player.stopUsingItem(); return;
-        }
-        if (!player.isUsingItem()) player.startUsingItem(InteractionHand.MAIN_HAND);
-        player.setYRot(state.yaw); player.setXRot(state.pitch);
-        Vec3 forward = Vec3.directionFromRotation(0.0F, state.yaw).normalize();
-        player.setDeltaMovement(forward.x * 0.32D, player.getDeltaMovement().y, forward.z * 0.32D);
-        player.hurtMarked = true;
-        breakRamBlocks(player, weapon.tier(), forward);
-        for (LivingEntity target : ((ServerLevel)player.level()).getEntitiesOfClass(LivingEntity.class,
-                player.getBoundingBox().move(forward.scale(0.8D)).inflate(0.7D, 0.4D, 0.7D), target -> validTarget(player, target))) {
-            if (state.hit.add(target.getId()) && target.hurtServer((ServerLevel)player.level(), player.damageSources().playerAttack(player),
-                    (float)player.getAttributeValue(Attributes.ATTACK_DAMAGE) * state.damageMultiplier)) {
-                damage(player.getMainHandItem(), player, 1); player.causeFoodExhaustion(0.5F);
+            if (sweep > 0.0) {
+               VisualEffects.morningStarSweep(level, player, weapon.tier(), sweep, reach);
             }
-        }
-    }
 
-    private static void breakRamBlocks(ServerPlayer player, WeaponTier tier, Vec3 forward) {
-        ServerLevel level = (ServerLevel) player.level();
-        Vec3 right = new Vec3(-forward.z, 0, forward.x), center = player.position().add(forward.scale(1.25D));
-        Set<BlockPos> positions = new HashSet<>();
-        for (int lateral = -1; lateral <= 1; lateral++) for (int vertical = 0; vertical <= 2; vertical++)
-            positions.add(BlockPos.containing(center.add(right.scale(lateral)).add(0, vertical, 0)));
-        for (BlockPos pos : positions) {
-            BlockState state = level.getBlockState(pos);
-            if (state.isAir() || !ramCanBreak(state, tier)) continue;
-            if (level.destroyBlock(pos, true, player)) {
-                damage(player.getMainHandItem(), player, 1); player.causeFoodExhaustion(0.35F);
-                if (player.getMainHandItem().isEmpty()) return;
+            if (hit) {
+               stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
             }
-        }
-    }
 
-    private static boolean ramCanBreak(BlockState state, WeaponTier tier) {
-        return state.is(switch (tier) {
-            case WOOD -> RAM_WOOD;
-            case STONE, COPPER, GOLD -> RAM_STONE;
-            case IRON -> RAM_IRON;
-            case DIAMOND, NETHERITE -> RAM_DIAMOND;
-        });
-    }
+            level.playSound(
+               null,
+               player.blockPosition(),
+               hit ? SoundEvents.PLAYER_ATTACK_SWEEP : SoundEvents.PLAYER_ATTACK_NODAMAGE,
+               SoundSource.PLAYERS,
+               hit ? 1.0F : 0.65F,
+               full ? 0.72F : 0.92F
+            );
+         } else {
+            player.stopUsingItem();
+         }
+      }
+   }
 
-    private static TagKey<Block> ramTag(String tier) {
-        return TagKey.create(Registries.BLOCK,
-            Identifier.fromNamespaceAndPath(ArsenalMod.MOD_ID, "battering_ram/" + tier));
-    }
+   private static void applyMorningStarFracture(LivingEntity target, WeaponTier tier) {
+      MobEffectInstance current = target.getEffect(ModEffects.ARMOR_FRACTURE.getHolder().orElseThrow());
+      int next = Math.min(tier.fractureCap, current == null ? 1 : current.getAmplifier() + 2);
+      target.addEffect(
+         new MobEffectInstance(ModEffects.ARMOR_FRACTURE.getHolder().orElseThrow(), target instanceof Player ? 200 : 600, next - 1, false, true, true)
+      );
+      if (target.level() instanceof ServerLevel level) {
+         VisualEffects.armorFracture(level, target, next);
+      }
+   }
 
-    private static void bulwarkBash(ServerPlayer player) {
-        ItemStack active = player.getUseItem();
-        if (!(active.getItem() instanceof ArsenalShieldItem shield)
-            || shield.shieldType() != ArsenalShieldItem.Type.SUN_WAR
-            || !otherHandEmpty(player, active)) return;
-        long now = player.level().getGameTime(), ready = player.getPersistentData().getLongOr("ArsenalBulwarkReady", 0);
-        if (now < ready) return;
-        int cooldown = recoveryCooldown(player, active, 60);
-        player.getPersistentData().putLong("ArsenalBulwarkReady", now + cooldown);
-        player.getCooldowns().addCooldown(active, cooldown);
-        player.stopUsingItem();
-        InteractionHand hand = player.getMainHandItem() == active
-            ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
-        player.swing(hand, true);
-        float damage = bulwarkDamage(player) * attackChargeMultiplier(player);
-        ServerLevel level = (ServerLevel)player.level();
-        ItemStack bulwark = active;
-        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(4.0D),
-                target -> validTarget(player, target) && player.distanceToSqr(target) <= 16.0D)) {
-            if (target.hurtServer(level, player.damageSources().playerAttack(player), damage)) {
-                target.knockback(1.4D, player.getX() - target.getX(), player.getZ() - target.getZ());
-                damage(bulwark, player, 1);
-                if (bulwark.isEmpty()) break;
+   private static void updateBall(ServerPlayer player) {
+      CombatEvents.BallState state = BALLS.get(player.getUUID());
+      if (state != null) {
+         if (state.releasing) {
+            updateBallRelease(player, state);
+         } else if (player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon
+            && weapon.kind() == WeaponKind.BALL_AND_CHAIN
+            && player.getOffhandItem().isEmpty()) {
+            long now = player.level().getGameTime();
+            if (!player.isUsingItem()) {
+               player.startUsingItem(InteractionHand.MAIN_HAND);
             }
-        }
-        level.playSound(null, player.blockPosition(), SoundEvents.SHIELD_BLOCK.value(), SoundSource.PLAYERS, 1.0F, 0.75F);
-        level.playSound(null, player.blockPosition(), SoundEvents.IRON_GOLEM_ATTACK, SoundSource.PLAYERS, 0.9F, 0.70F);
-        player.resetAttackStrengthTicker();
-    }
 
-    private static void updateBulwarkMovement(Player player) {
-        var speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
-        if (speed == null) return;
-        ItemStack held = equippedShield(player, ArsenalShieldItem.Type.SUN_WAR);
-        if (held.isEmpty()) {
+            if (now - state.lastHeartbeat > 3L) {
+               releaseBall(player);
+            } else {
+               if (now >= state.nextSwing) {
+                  int maxCharges = maxBallCharges(weapon.tier());
+                  int previousCharge = state.charge;
+                  state.nextSwing = now + ballSwingTicks(player, player.getMainHandItem(), state.windBoost);
+                  state.charge = Math.min(maxCharges, state.charge + 1);
+                  lineAttack(player, 3.0, 0.5F, 0.3F, false, false, weapon.tier());
+                  player.level().playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.65F, 0.72F);
+                  if (previousCharge < maxCharges && state.charge == maxCharges) {
+                     player.level().playSound(null, player.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.55F, 1.55F);
+                     VisualEffects.ballFullCharge(player.level(), player);
+                  }
+               }
+
+               VisualEffects.ballWindup(player.level(), player, weapon.tier(), state.charge);
+            }
+         } else {
+            setBallChainActive(player, false);
+            BALLS.remove(player.getUUID());
+         }
+      }
+   }
+
+   private static void releaseBall(ServerPlayer player) {
+      CombatEvents.BallState state = BALLS.get(player.getUUID());
+      if (state != null && !state.releasing && state.charge > 0) {
+         state.releasing = true;
+         state.releaseTick = player.level().getGameTime();
+         state.direction = player.getLookAngle().normalize();
+         WeaponTier tier = ((ArsenalWeaponItem)player.getMainHandItem().getItem()).tier();
+         int maxCharges = maxBallCharges(tier);
+         int effectiveCharge = effectiveBallCharge(tier, state.charge);
+         state.distance = stopDistance(player.level(), player.getEyePosition(), state.direction, effectiveCharge * 4.0);
+         lineAttack(player, state.distance, ballDamageMultiplier(tier, state.charge), ballKnockback(tier, state.charge), state.charge >= maxCharges, true, tier);
+         player.level().playSound(null, player.blockPosition(), SoundEvents.TRIDENT_THROW.value(), SoundSource.PLAYERS, 0.9F, 0.72F);
+      } else {
+         setBallChainActive(player, false);
+         BALLS.remove(player.getUUID());
+      }
+   }
+
+   private static void updateBallRelease(ServerPlayer player, CombatEvents.BallState state) {
+      long age = player.level().getGameTime() - state.releaseTick;
+      if (age == 8L && !state.returned) {
+         state.returned = true;
+         WeaponTier tier = ((ArsenalWeaponItem)player.getMainHandItem().getItem()).tier();
+         lineAttack(player, state.distance, ballDamageMultiplier(tier, state.charge), ballKnockback(tier, state.charge), false, true, tier);
+         player.level().playSound(null, player.blockPosition(), SoundEvents.TRIDENT_RETURN, SoundSource.PLAYERS, 0.9F, 0.78F);
+      }
+
+      if (age >= 16L) {
+         setBallChainActive(player, false);
+         BALLS.remove(player.getUUID());
+         player.stopUsingItem();
+      } else {
+         WeaponTier tier = ((ArsenalWeaponItem)player.getMainHandItem().getItem()).tier();
+         double progress = age / 16.0;
+         VisualEffects.ballRelease(player.level(), player, tier, state, progress);
+      }
+   }
+
+   private static void lineAttack(
+      ServerPlayer player, double distance, float multiplier, float knockback, boolean fracture, boolean applyEnchantments, WeaponTier tier
+   ) {
+      ServerLevel level = player.level();
+      Vec3 start = player.getEyePosition().add(0.0, -0.55, 0.0);
+      Vec3 direction = player.getLookAngle().normalize();
+      Vec3 end = start.add(direction.scale(stopDistance(level, start, direction, distance)));
+      AABB box = new AABB(start, end).inflate(0.75, 1.0, 0.75);
+      float attributeDamage = (float)player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+      float base = attributeDamage * multiplier;
+      ItemStack weapon = player.getMainHandItem();
+      DamageSource source = weapon.getDamageSource(player, () -> player.damageSources().playerAttack(player));
+
+      for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, box, targetx -> validTarget(player, targetx))) {
+         if (target.getBoundingBox().inflate(0.7, 1.0, 0.7).clip(start, end).isPresent()) {
+            target.invulnerableTime = 0;
+            float damage = applyEnchantments ? EnchantmentHelper.modifyDamage(level, weapon, target, source, base) : base;
+            float finalKnockback = applyEnchantments ? EnchantmentHelper.modifyKnockback(level, weapon, target, source, knockback) : knockback;
+            if (target.hurtServer(level, source, damage)) {
+               target.knockback(finalKnockback, -direction.x, -direction.z);
+               if (applyEnchantments) {
+                  EnchantmentHelper.doPostAttackEffectsWithItemSource(level, target, source, weapon);
+               }
+
+               player.getMainHandItem().hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+               if (fracture) {
+                  fractureArmor(target, tier);
+               }
+            }
+         }
+      }
+   }
+
+   private static void fractureArmor(LivingEntity target, WeaponTier tier) {
+      if (target instanceof Player) {
+         int amp = tier.armorPiercePercent() >= 100 ? 4 : (tier.armorPiercePercent() >= 75 ? 2 : (tier.armorPiercePercent() >= 50 ? 1 : 0));
+         target.addEffect(new MobEffectInstance(ModEffects.ARMOR_FRACTURE.getHolder().orElseThrow(), 200, amp));
+      } else {
+         AttributeInstance armor = target.getAttribute(Attributes.ARMOR);
+         if (armor != null) {
+            AttributeModifier old = armor.getModifier(PERMANENT_FRACTURE);
+            double oldAmount = old == null ? 0.0 : old.amount();
+            double reduction = Math.max(2.0, Math.max(0.0, armor.getValue()) * 0.1);
+            armor.addOrReplacePermanentModifier(new AttributeModifier(PERMANENT_FRACTURE, oldAmount - reduction, Operation.ADD_VALUE));
+         }
+      }
+   }
+
+   private static void ramControl(ServerPlayer player, boolean active) {
+      if (!active) {
+         RAMS.remove(player.getUUID());
+         if (player.isUsingItem() && player.getUseItem().getItem() instanceof ArsenalWeaponItem weapon && weapon.kind() == WeaponKind.BATTERING_RAM) {
+            player.stopUsingItem();
+         }
+      } else if (player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon
+         && weapon.kind() == WeaponKind.BATTERING_RAM
+         && player.getOffhandItem().isEmpty()
+         && (player.isCreative() || player.getFoodData().getFoodLevel() > 6)) {
+         CombatEvents.RamState state = RAMS.get(player.getUUID());
+         if (state == null) {
+            state = new CombatEvents.RamState(player.getYRot(), player.getXRot(), attackChargeMultiplier(player));
+            RAMS.put(player.getUUID(), state);
+            player.resetAttackStrengthTicker();
+         }
+
+         state.lastHeartbeat = player.level().getGameTime();
+      }
+   }
+
+   private static void updateRam(ServerPlayer player) {
+      CombatEvents.RamState state = RAMS.get(player.getUUID());
+      if (state != null) {
+         if (!(
+            player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon
+               && weapon.kind() == WeaponKind.BATTERING_RAM
+               && player.getOffhandItem().isEmpty()
+               && player.level().getGameTime() - state.lastHeartbeat <= 4L
+               && (player.isCreative() || player.getFoodData().getFoodLevel() > 6)
+         )) {
+            RAMS.remove(player.getUUID());
+            if (player.isUsingItem()) {
+               player.stopUsingItem();
+            }
+         } else {
+            if (!player.isUsingItem()) {
+               player.startUsingItem(InteractionHand.MAIN_HAND);
+            }
+
+            player.setYRot(state.yaw);
+            player.setXRot(state.pitch);
+            Vec3 forward = Vec3.directionFromRotation(0.0F, state.yaw).normalize();
+            player.setDeltaMovement(forward.x * 0.32, player.getDeltaMovement().y, forward.z * 0.32);
+            player.hurtMarked = true;
+            breakRamBlocks(player, weapon.tier(), forward);
+
+            for (LivingEntity target : player.level()
+               .getEntitiesOfClass(
+                  LivingEntity.class, player.getBoundingBox().move(forward.scale(0.8)).inflate(0.7, 0.4, 0.7), targetx -> validTarget(player, targetx)
+               )) {
+               boolean magicLog = ArsenalEnchantments.level(player, player.getMainHandItem(), "magic_log") > 0;
+               DamageSource ramSource = magicLog ? player.damageSources().magic() : player.damageSources().playerAttack(player);
+               if (state.hit.add(target.getId())
+                  && target.hurtServer(player.level(), ramSource, (float)player.getAttributeValue(Attributes.ATTACK_DAMAGE) * state.damageMultiplier)) {
+                  damage(player.getMainHandItem(), player, 1);
+                  player.causeFoodExhaustion(magicLog ? 0.25F : 0.5F);
+               }
+            }
+         }
+      }
+   }
+
+   private static void breakRamBlocks(ServerPlayer player, WeaponTier tier, Vec3 forward) {
+      ServerLevel level = player.level();
+      Vec3 right = new Vec3(-forward.z, 0.0, forward.x);
+      Vec3 center = player.position().add(forward.scale(1.25));
+      Set<BlockPos> positions = new HashSet<>();
+
+      for (int lateral = -1; lateral <= 1; lateral++) {
+         for (int vertical = 0; vertical <= 2; vertical++) {
+            positions.add(BlockPos.containing(center.add(right.scale(lateral)).add(0.0, vertical, 0.0)));
+         }
+      }
+
+      for (BlockPos pos : positions) {
+         BlockState state = level.getBlockState(pos);
+         if (!state.isAir() && ramCanBreak(state, tier) && level.destroyBlock(pos, true, player)) {
+            boolean magicLog = ArsenalEnchantments.level(player, player.getMainHandItem(), "magic_log") > 0;
+            damage(player.getMainHandItem(), player, 1);
+            player.causeFoodExhaustion(magicLog ? 0.175F : 0.35F);
+            if (player.getMainHandItem().isEmpty()) {
+               return;
+            }
+         }
+      }
+   }
+
+   private static boolean ramCanBreak(BlockState state, WeaponTier tier) {
+      return state.is(switch (tier) {
+         case WOOD -> RAM_WOOD;
+         case STONE, COPPER, GOLD -> RAM_STONE;
+         case IRON -> RAM_IRON;
+         case DIAMOND, NETHERITE -> RAM_DIAMOND;
+      });
+   }
+
+   private static TagKey<Block> ramTag(String tier) {
+      return TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath("nanonaitors_arsenal", "battering_ram/" + tier));
+   }
+
+   private static void bulwarkBash(ServerPlayer player) {
+      ItemStack bulwark = player.getUseItem();
+      if (bulwark.getItem() instanceof ArsenalShieldItem shield
+         && shield.shieldType() == ArsenalShieldItem.Type.SUN_WAR
+         && (player.getUsedItemHand() == InteractionHand.MAIN_HAND ? player.getOffhandItem().isEmpty() : player.getMainHandItem().isEmpty())) {
+         long now = player.level().getGameTime();
+         long ready = player.getPersistentData().getLongOr("ArsenalBulwarkReady", 0L);
+         if (now >= ready) {
+            InteractionHand bashHand = player.getUsedItemHand();
+            player.getPersistentData().putLong("ArsenalBulwarkReady", now + 60L);
+            player.getCooldowns().addCooldown(bulwark, 60);
+            player.stopUsingItem();
+            player.swing(bashHand, true);
+            float damage = bulwarkDamage(player) * attackChargeMultiplier(player);
+            ServerLevel level = player.level();
+
+            for (LivingEntity target : level.getEntitiesOfClass(
+               LivingEntity.class, player.getBoundingBox().inflate(4.0), targetx -> validTarget(player, targetx) && player.distanceToSqr(targetx) <= 16.0
+            )) {
+               if (target.hurtServer(level, player.damageSources().playerAttack(player), damage)) {
+                  target.knockback(1.4, player.getX() - target.getX(), player.getZ() - target.getZ());
+                  damage(bulwark, player, 1);
+                  if (bulwark.isEmpty()) {
+                     break;
+                  }
+               }
+            }
+
+            level.playSound(null, player.blockPosition(), SoundEvents.SHIELD_BLOCK.value(), SoundSource.PLAYERS, 1.0F, 0.75F);
+            level.playSound(null, player.blockPosition(), SoundEvents.IRON_GOLEM_ATTACK, SoundSource.PLAYERS, 0.9F, 0.7F);
+            player.resetAttackStrengthTicker();
+         }
+      }
+   }
+
+   private static void updateBulwarkMovement(Player player) {
+      AttributeInstance speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
+      if (speed != null) {
+         ItemStack bulwark = equippedShield(player, ArsenalShieldItem.Type.SUN_WAR);
+         boolean held = !bulwark.isEmpty() && (player.getMainHandItem() == bulwark ? player.getOffhandItem().isEmpty() : player.getMainHandItem().isEmpty());
+         if (!held) {
             speed.removeModifier(BULWARK_SLOW);
-            return;
-        }
-        boolean guarding = player.isUsingItem() && player.getUseItem() == held && otherHandEmpty(player, held);
-        speed.addOrUpdateTransientModifier(new AttributeModifier(BULWARK_SLOW, guarding ? -0.75D : -0.40D,
-            AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
-    }
+         } else {
+            boolean guarding = player.isUsingItem() && player.getUseItem() == bulwark;
+            speed.addOrUpdateTransientModifier(new AttributeModifier(BULWARK_SLOW, guarding ? -0.75 : -0.4, Operation.ADD_MULTIPLIED_TOTAL));
+         }
+      }
+   }
 
-    private static void updateOccupiedHandAttackPenalty(Player player) {
-        var speed = player.getAttribute(Attributes.ATTACK_SPEED);
-        if (speed == null) return;
-        ItemStack bulwark = equippedShield(player, ArsenalShieldItem.Type.SUN_WAR);
-        boolean penalizedBulwark = !bulwark.isEmpty() && !otherHandEmpty(player, bulwark);
-        boolean penalizedBladeStaff = player.getMainHandItem().getItem() instanceof ArsenalWeaponItem weapon
-            && weapon.kind() == WeaponKind.BLADE_STAFF && !player.getOffhandItem().isEmpty();
-        if (!penalizedBulwark && !penalizedBladeStaff) {
-            speed.removeModifier(OCCUPIED_HAND_ATTACK_SLOW);
-            return;
-        }
-        speed.addOrUpdateTransientModifier(new AttributeModifier(OCCUPIED_HAND_ATTACK_SLOW, -0.50D,
-            AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
-    }
+   private static int maxBallCharges(WeaponTier tier) {
+      return tier == WeaponTier.GOLD ? 2 : 3;
+   }
 
-    private static void updateDualScimitarAttackSpeed(Player player) {
-        var speed = player.getAttribute(Attributes.ATTACK_SPEED);
-        if (speed == null) return;
-        if (!hasDualScimitars(player)) {
-            speed.removeModifier(DUAL_SCIMITAR_ATTACK_SPEED);
-            return;
-        }
-        // Add the second blade's full speed. External speed bonuses and penalties
-        // remain effective instead of being clamped to two attacks per second.
-        double secondBladeSpeed = Math.max(0.0D,
-            4.0D + WeaponKind.SCIMITAR.speedModifier);
-        speed.addOrUpdateTransientModifier(new AttributeModifier(DUAL_SCIMITAR_ATTACK_SPEED,
-            secondBladeSpeed, AttributeModifier.Operation.ADD_VALUE));
-    }
+   private static int effectiveBallCharge(WeaponTier tier, int charge) {
+      return tier == WeaponTier.GOLD && charge >= 2 ? 3 : charge;
+   }
 
-    private static void updateScimitarGuardModels(Player player) {
-        boolean guard = player.isUsingItem() && hasDualScimitars(player)
-            && player.getUseItem().getItem() instanceof ArsenalWeaponItem used
-            && used.kind() == WeaponKind.SCIMITAR;
-        for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
-            ItemStack stack = player.getInventory().getItem(slot);
-            if (stack.getItem() instanceof ArsenalWeaponItem weapon
-                && weapon.kind() == WeaponKind.SCIMITAR) setFlailFlag(stack,
-                    guard && stack == player.getOffhandItem());
-        }
-        ItemStack offhand = player.getOffhandItem();
-        if (offhand.getItem() instanceof ArsenalWeaponItem weapon
-            && weapon.kind() == WeaponKind.SCIMITAR) setFlailFlag(offhand, guard);
-    }
+   private static float attackChargeMultiplier(Player player) {
+      float charge = player.getAttackStrengthScale(0.5F);
+      return 0.2F + charge * charge * 0.8F;
+   }
 
-    private static int maxBallCharges(WeaponTier tier) { return tier == WeaponTier.GOLD ? 2 : 3; }
+   private static float ballDamageMultiplier(WeaponTier tier, int charge) {
+      return new float[]{0.0F, 1.0F, 1.5F, 2.0F}[effectiveBallCharge(tier, charge)];
+   }
 
-    /** Gold skips the middle power stage: its second revolution is a full charge. */
-    private static int effectiveBallCharge(WeaponTier tier, int charge) {
-        return tier == WeaponTier.GOLD && charge >= 2 ? 3 : charge;
-    }
+   private static float ballKnockback(WeaponTier tier, int charge) {
+      return tier == WeaponTier.GOLD ? 2.4F * charge / 2.0F : 0.75F + charge * 0.55F;
+   }
 
-    /** Matches Minecraft's normal melee cooldown curve: 20% at empty, 100% at full. */
-    private static float attackChargeMultiplier(Player player) {
-        float charge = player.getAttackStrengthScale(0.5F);
-        return 0.2F + charge * charge * 0.8F;
-    }
-
-    private static float ballDamageMultiplier(WeaponTier tier, int charge) {
-        return new float[]{0, 1.25F, 1.75F, 2.25F}[effectiveBallCharge(tier, charge)];
-    }
-    private static float ballKnockback(WeaponTier tier, int charge) {
-        return tier == WeaponTier.GOLD ? 2.40F * charge / 2.0F : 0.75F + charge * 0.55F;
-    }
-
-    private static void pairClaws(Player player) {
-        ItemStack main = player.getMainHandItem();
-        ItemStack off = player.getOffhandItem();
-        boolean mayCreateLinkedClaw = off.isEmpty() || isLinkedClaw(off);
-
-        // Linked claws are temporary projections, never real inventory items. A hand-swap can
-        // otherwise move one into the hotbar/main hand before the old off-hand-only cleanup runs.
-        for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
-            if (isLinkedClaw(player.getInventory().getItem(slot))) {
-                player.getInventory().setItem(slot, ItemStack.EMPTY);
-            }
-        }
-
-        if (main.getItem() instanceof ArsenalWeaponItem weapon && weapon.kind() == WeaponKind.CLAWS
-            && mayCreateLinkedClaw) {
+   private static void pairClaws(Player player) {
+      ItemStack main = player.getMainHandItem();
+      if (main.getItem() instanceof ArsenalWeaponItem weapon && weapon.kind() == WeaponKind.CLAWS) {
+         ItemStack off = player.getOffhandItem();
+         if (off.isEmpty() || off.getItem() instanceof ArsenalWeaponItem linked && linked.kind() == WeaponKind.LINKED_CLAWS) {
             ItemStack desired = new ItemStack(ModItems.get(WeaponKind.LINKED_CLAWS, weapon.tier()).get());
             desired.applyComponents(main.getComponentsPatch());
             player.setItemSlot(EquipmentSlot.OFFHAND, desired);
-        }
-    }
+         }
+      } else if (player.getOffhandItem().getItem() instanceof ArsenalWeaponItem linked && linked.kind() == WeaponKind.LINKED_CLAWS) {
+         player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+      }
+   }
 
-    private static boolean isLinkedClaw(ItemStack stack) {
-        return stack.getItem() instanceof ArsenalWeaponItem weapon && weapon.kind() == WeaponKind.LINKED_CLAWS;
-    }
+   private static void syncClawPair(Player player) {
+      if (!player.getMainHandItem().isEmpty()
+         && player.getOffhandItem().getItem() instanceof ArsenalWeaponItem linked
+         && linked.kind() == WeaponKind.LINKED_CLAWS) {
+         player.getOffhandItem().applyComponents(player.getMainHandItem().getComponentsPatch());
+      }
+   }
 
-    private static void syncClawPair(Player player) {
-        if (!player.getMainHandItem().isEmpty() && player.getOffhandItem().getItem() instanceof ArsenalWeaponItem linked
-            && linked.kind() == WeaponKind.LINKED_CLAWS) player.getOffhandItem().applyComponents(player.getMainHandItem().getComponentsPatch());
-    }
+   private static boolean sunWarBlocks(DamageSource source) {
+      if (!source.is(DamageTypeTags.IS_FALL) && !source.is(DamageTypeTags.IS_FIRE)) {
+         String id = source.getMsgId().toLowerCase(Locale.ROOT);
+         return !id.contains("drown")
+            && !id.contains("starve")
+            && !id.contains("cactus")
+            && !id.contains("inwall")
+            && !id.contains("hotfloor")
+            && !id.contains("outofworld");
+      } else {
+         return false;
+      }
+   }
 
-    private static boolean sunWarBlocks(DamageSource source) {
-        if (source.is(DamageTypeTags.IS_FALL) || source.is(DamageTypeTags.IS_FIRE)) return false;
-        String id = source.getMsgId().toLowerCase(Locale.ROOT);
-        return !id.contains("drown") && !id.contains("starve") && !id.contains("cactus")
-            && !id.contains("inwall") && !id.contains("hotfloor") && !id.contains("outofworld");
-    }
-    private static float bulwarkDamage(Player player) {
-        return BULWARK_BASE_DAMAGE + player.getArmorValue() * BULWARK_ARMOR_DAMAGE;
-    }
-    private static ItemStack equippedShield(Player player, ArsenalShieldItem.Type type) {
-        if (player.getMainHandItem().getItem() instanceof ArsenalShieldItem shield && shield.shieldType() == type) return player.getMainHandItem();
-        if (player.getOffhandItem().getItem() instanceof ArsenalShieldItem shield && shield.shieldType() == type) return player.getOffhandItem();
-        return ItemStack.EMPTY;
-    }
-    private static boolean validTarget(Player player, LivingEntity target) {
-        return target != player && target.isAlive() && !player.isAlliedTo(target);
-    }
-    private static double stopDistance(ServerLevel level, Vec3 start, Vec3 direction, double distance) {
-        Vec3 normalized = direction.normalize();
-        Vec3 side = new Vec3(-normalized.z, 0.0D, normalized.x);
-        if (side.lengthSqr() > 0.0001D) side = side.normalize().scale(0.35D);
-        Vec3[] offsets = {
-            Vec3.ZERO,
-            new Vec3(0.0D, -0.45D, 0.0D),
-            new Vec3(0.0D, 0.35D, 0.0D),
-            side,
-            side.scale(-1.0D)
-        };
-        double closest = distance;
-        for (Vec3 offset : offsets) {
-            Vec3 rayStart = start.add(offset);
-            closest = Math.min(closest,
-                blockingDistance(level, rayStart, normalized, distance));
-        }
-        return closest;
-    }
+   private static float bulwarkDamage(Player player) {
+      return 1.0F + player.getArmorValue() * 1.0F;
+   }
 
-    /**
-     * Finds the first meaningful obstruction while allowing chain attacks to
-     * pass through grass, flowers and other replaceable/non-colliding plants.
-     * Re-clipping from just beyond an ignored shape preserves collision with a
-     * real wall immediately behind it.
-     */
-    private static double blockingDistance(ServerLevel level, Vec3 start,
-            Vec3 direction, double distance) {
-        Vec3 end = start.add(direction.scale(distance));
-        Vec3 cursor = start;
-        for (int ignored = 0; ignored < 16 && cursor.distanceToSqr(end) > 0.0001D;
-             ignored++) {
-            HitResult hit = level.clip(new net.minecraft.world.level.ClipContext(cursor,
-                end, net.minecraft.world.level.ClipContext.Block.COLLIDER,
-                net.minecraft.world.level.ClipContext.Fluid.NONE,
-                playerForClip(start, level)));
-            if (!(hit instanceof BlockHitResult block)) return distance;
-            BlockState state = level.getBlockState(block.getBlockPos());
-            if (!state.canBeReplaced()
-                && !state.getCollisionShape(level, block.getBlockPos()).isEmpty()) {
-                return start.distanceTo(block.getLocation());
+   private static ItemStack equippedShield(Player player, ArsenalShieldItem.Type type) {
+      if (player.getMainHandItem().getItem() instanceof ArsenalShieldItem shield && shield.shieldType() == type) {
+         return player.getMainHandItem();
+      } else {
+         return player.getOffhandItem().getItem() instanceof ArsenalShieldItem shield && shield.shieldType() == type
+            ? player.getOffhandItem()
+            : ItemStack.EMPTY;
+      }
+   }
+
+   private static boolean validTarget(Player player, LivingEntity target) {
+      return target != player && target.isAlive() && !player.isAlliedTo(target);
+   }
+
+   private static double stopDistance(ServerLevel level, Vec3 start, Vec3 direction, double distance) {
+      HitResult hit = level.clip(
+         new ClipContext(
+            start, start.add(direction.scale(distance)), net.minecraft.world.level.ClipContext.Block.COLLIDER, Fluid.NONE, playerForClip(start, level)
+         )
+      );
+      return hit instanceof BlockHitResult block ? start.distanceTo(block.getLocation()) : distance;
+   }
+
+   private static CollisionContext playerForClip(Vec3 start, ServerLevel level) {
+      return CollisionContext.empty();
+   }
+
+   private static void damage(ItemStack stack, LivingEntity owner, int amount) {
+      if (amount > 0 && !stack.isEmpty()) {
+         stack.hurtAndBreak(amount, owner, owner.getOffhandItem() == stack ? EquipmentSlot.OFFHAND : EquipmentSlot.MAINHAND);
+      }
+   }
+
+   private static boolean clawPierceReady(Player player, LivingEntity target) {
+      return player.level().getGameTime() - CLAW_PIERCE.getOrDefault(player.getUUID() + ":" + target.getId(), -4611686018427387904L) >= 4L;
+   }
+
+   private static void markClawPierce(Player player, LivingEntity target) {
+      CLAW_PIERCE.put(player.getUUID() + ":" + target.getId(), player.level().getGameTime());
+   }
+
+   private static void beginStaffReflection(ServerPlayer player) {
+      if (player.getMainHandItem().getItem() instanceof ArsenalWeaponItem staff
+         && staff.kind() == WeaponKind.BLADE_STAFF
+         && player.getOffhandItem().isEmpty()
+         && !anyBladeStaffCooling(player)
+         && !STAFF_REFLECT_UNTIL.containsKey(player.getUUID())) {
+         STAFF_REFLECTED.remove(player.getUUID());
+         STAFF_REFLECT_UNTIL.put(player.getUUID(), player.level().getGameTime() + 20L);
+         setBladeStaffActive(player, true);
+         player.startUsingItem(InteractionHand.MAIN_HAND);
+         player.level().playSound(null, player.blockPosition(), SoundEvents.TRIDENT_THROW.value(), SoundSource.PLAYERS, 0.9F, 1.1F);
+      }
+   }
+
+   private static void tartsyBash(ServerPlayer player) {
+      ItemStack stack = player.getUseItem();
+      if (stack.getItem() instanceof ArsenalShieldItem shield
+         && shield.shieldType() == ArsenalShieldItem.Type.TARTSY
+         && !player.getCooldowns().isOnCooldown(stack)) {
+         Vec3 look = player.getLookAngle().multiply(1.0, 0.0, 1.0);
+         if (!(look.lengthSqr() < 0.001)) {
+            look = look.normalize();
+            player.setDeltaMovement(look.x * 1.0125, 0.12, look.z * 1.0125);
+            player.hurtMarked = true;
+            long now = player.level().getGameTime();
+            TARTSY_DASH_UNTIL.put(player.getUUID(), now + 20L);
+            TARTSY_DASH_HITS.put(player.getUUID(), new HashSet<>());
+            player.getCooldowns().addCooldown(stack, recoveryCooldown(player, stack, 80));
+            player.stopUsingItem();
+         }
+      }
+   }
+
+   private static void updateTartsyDash(ServerPlayer player) {
+      long now = player.level().getGameTime();
+      Long until = TARTSY_DASH_UNTIL.get(player.getUUID());
+      if (until != null) {
+         if (now > until) {
+            TARTSY_DASH_UNTIL.remove(player.getUUID());
+            TARTSY_DASH_HITS.remove(player.getUUID());
+         } else {
+            Set<Integer> hit = TARTSY_DASH_HITS.computeIfAbsent(player.getUUID(), ignored -> new HashSet<>());
+            ServerLevel level = player.level();
+
+            for (LivingEntity target : level.getEntitiesOfClass(
+               LivingEntity.class, player.getBoundingBox().inflate(0.65, 0.35, 0.65), entity -> validTarget(player, entity)
+            )) {
+               if (hit.add(target.getId()) && target.hurtServer(level, player.damageSources().playerAttack(player), 2.0F)) {
+                  target.addEffect(new MobEffectInstance(ModEffects.STUNNED.getHolder().orElseThrow(), 20, 0, false, true, true));
+                  target.knockback(0.55, player.getX() - target.getX(), player.getZ() - target.getZ());
+                  player.getPersistentData().putBoolean("ArsenalTartsyCritical", true);
+               }
             }
-            cursor = block.getLocation().add(direction.scale(0.05D));
-        }
-        return distance;
-    }
-    private static net.minecraft.world.phys.shapes.CollisionContext playerForClip(Vec3 start, ServerLevel level) {
-        return net.minecraft.world.phys.shapes.CollisionContext.empty();
-    }
-    private static void damage(ItemStack stack, LivingEntity owner, int amount) {
-        if (amount > 0 && !stack.isEmpty()) stack.hurtAndBreak(amount, owner,
-            owner.getOffhandItem() == stack ? EquipmentSlot.OFFHAND : EquipmentSlot.MAINHAND);
-    }
+         }
+      }
+   }
 
-    public static final class BallState {
-        final WeaponTier tier;
-        long started, lastHeartbeat, nextSwing, releaseTick; int charge, releaseDuration = 16;
-        boolean releasing, returned, windBoost; double distance; Vec3 direction;
-        BallState(long tick, WeaponTier tier) { started = lastHeartbeat = nextSwing = tick; this.tier = tier; }
-        public int charge() { return charge; }
-        public double distance() { return distance; }
-    }
-    private record AttackImpact(Vec3 position) {}
-    private static final class RamState {
-        final float yaw, pitch, damageMultiplier; long lastHeartbeat; final Set<Integer> hit = new HashSet<>();
-        RamState(float yaw, float pitch, float damageMultiplier) {
-            this.yaw = yaw;
-            this.pitch = pitch;
-            this.damageMultiplier = damageMultiplier;
-        }
-    }
-    private static final class MorningStarState {
-        final long started;
-        final WeaponTier tier;
-        long lastHeartbeat;
-        boolean chimed;
-        MorningStarState(long started, WeaponTier tier) {
-            this.started = this.lastHeartbeat = started;
-            this.tier = tier;
-        }
-    }
-    private static void updateClawChain(LivingHurtEvent event, Player attacker, LivingEntity target,
-            PendingMeleeAttack pending) {
-        int previousHand = attacker.getPersistentData().getIntOr(CLAW_LAST_HAND, -1);
-        int previousTarget = attacker.getPersistentData().getIntOr(CLAW_LAST_TARGET, -1);
-        int chain = attacker.getPersistentData().getIntOr(CLAW_CRIT_CHAIN, 0);
-        boolean valid = pending != null && pending.kind == WeaponKind.CLAWS && pending.fullyCharged
-            && hasMatchingClaws(attacker)
-            && pending.targetId == target.getId() && attacker.level().getGameTime() - pending.gameTime <= 1L;
-        if (!valid) chain = 0;
-        else chain++;
-        if (chain >= 4) {
-            event.setAmount(event.getAmount() * 1.5F);
-            chain = 0;
-            if (attacker.level() instanceof ServerLevel level) {
-                level.sendParticles(ParticleTypes.CRIT, target.getX(), target.getY(0.6D), target.getZ(),
-                    14, target.getBbWidth() * 0.35D, target.getBbHeight() * 0.25D, target.getBbWidth() * 0.35D, 0.18D);
-                level.playSound(null, target.blockPosition(), SoundEvents.PLAYER_ATTACK_CRIT,
-                    SoundSource.PLAYERS, 1.0F, 1.15F);
+   private static boolean isDualScimitarGuard(Player player) {
+      return player.isUsingItem()
+         && player.getMainHandItem().getItem() instanceof ArsenalWeaponItem main
+         && main.kind() == WeaponKind.SCIMITAR
+         && player.getOffhandItem().getItem() instanceof ArsenalWeaponItem off
+         && off.kind() == WeaponKind.SCIMITAR;
+   }
+
+   private static void scimitarBash(ServerPlayer player) {
+      if (isDualScimitarGuard(player)) {
+         ServerLevel level = player.level();
+         LivingEntity target = level.getEntitiesOfClass(
+               LivingEntity.class, player.getBoundingBox().inflate(3.0), entity -> validTarget(player, entity) && player.hasLineOfSight(entity)
+            )
+            .stream()
+            .min(Comparator.comparingDouble(player::distanceToSqr))
+            .orElse(null);
+         if (target != null) {
+            float damage = (float)player.getAttributeValue(Attributes.ATTACK_DAMAGE) * 1.5F;
+            if (target.hurtServer(level, player.damageSources().playerAttack(player), damage)) {
+               damage(player.getMainHandItem(), player, 1);
+               damage(player.getOffhandItem(), player, 1);
+               level.playSound(null, player.blockPosition(), ModSounds.SCIMITAR_BASH.get(), SoundSource.PLAYERS, 1.0F, 1.0F);
+               player.getCooldowns().addCooldown(player.getMainHandItem(), 30);
+               player.getCooldowns().addCooldown(player.getOffhandItem(), 30);
+               player.stopUsingItem();
             }
-        }
-        if (pending != null && pending.piercedFrames && attacker.level() instanceof ServerLevel level) {
-            level.sendParticles(ParticleTypes.CRIT, target.getX(), target.getY(0.6D), target.getZ(),
-                8, target.getBbWidth() * 0.25D, target.getBbHeight() * 0.20D,
-                target.getBbWidth() * 0.25D, 0.12D);
-            level.playSound(null, target.blockPosition(), SoundEvents.PLAYER_ATTACK_CRIT,
-                SoundSource.PLAYERS, 0.9F, 1.35F);
-        }
-        attacker.getPersistentData().putInt(CLAW_CRIT_CHAIN, chain);
-        attacker.getPersistentData().putInt(CLAW_LAST_HAND, pending == null ? 0 : pending.hand);
-        attacker.getPersistentData().putInt(CLAW_LAST_TARGET, target.getId());
-    }
+         }
+      }
+   }
 
-    private record PendingMeleeAttack(int targetId, long gameTime, WeaponKind kind, boolean fullyCharged,
-        int hand, boolean piercedFrames) {}
-    private record PendingBulwarkAttack(int targetId, long gameTime, float chargeMultiplier) {}
-    private CombatEvents() {}
+   private static void scimitarAttack(ServerPlayer player, boolean offhand) {
+      InteractionHand hand = offhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+      ItemStack stack = player.getItemInHand(hand);
+      if (stack.getItem() instanceof ArsenalWeaponItem weapon && weapon.kind() == WeaponKind.SCIMITAR) {
+         boolean dual = player.getMainHandItem().getItem() instanceof ArsenalWeaponItem main
+            && main.kind() == WeaponKind.SCIMITAR
+            && player.getOffhandItem().getItem() instanceof ArsenalWeaponItem off
+            && off.kind() == WeaponKind.SCIMITAR;
+         if (!dual || !player.isUsingItem()) {
+            if (offhand || dual) {
+               long now = player.level().getGameTime();
+               long previous = LAST_SCIMITAR_ATTACK.getOrDefault(player.getUUID(), Long.MIN_VALUE);
+               double speed = 1.8 * (dual ? 2.0 : 1.0);
+               double cooldown = 20.0 / speed;
+               if (previous == Long.MIN_VALUE || now < previous || !(now - previous + 0.5 < cooldown)) {
+                  LAST_SCIMITAR_ATTACK.put(player.getUUID(), now);
+                  LivingEntity target = targetInReach(player, player.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE));
+                  player.swinging = false;
+                  player.swing(hand, true);
+                  if (target != null) {
+                     ServerLevel level = player.level();
+                     DamageSource source = player.damageSources().playerAttack(player);
+                     float base = offhand
+                        ? Math.round((1.0F + weapon.tier().material.attackDamageBonus() + WeaponKind.SCIMITAR.damageBaseline) * 0.9F * 2.0F) / 2.0F
+                        : (float)player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+                     float amount = EnchantmentHelper.modifyDamage(level, stack, target, source, base);
+                     if (target.hurtServer(level, source, amount)) {
+                        target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 200, 1, false, true, true));
+                        EnchantmentHelper.doPostAttackEffectsWithItemSource(level, target, source, stack);
+                        damage(stack, player, 1);
+                        level.playSound(null, target.blockPosition(), SoundEvents.PLAYER_ATTACK_STRONG, SoundSource.PLAYERS, 0.85F, offhand ? 1.08F : 0.98F);
+                     }
+                  }
+
+                  if (dual || !offhand) {
+                     player.resetAttackStrengthTicker();
+                  }
+               }
+            }
+         }
+      }
+   }
+
+   private static LivingEntity targetInReach(ServerPlayer player, double reach) {
+      Vec3 from = player.getEyePosition();
+      Vec3 to = from.add(player.getLookAngle().scale(reach));
+      EntityHitResult hit = ProjectileUtil.getEntityHitResult(
+         player,
+         from,
+         to,
+         player.getBoundingBox().expandTowards(player.getLookAngle().scale(reach)).inflate(1.0),
+         entity -> entity instanceof LivingEntity livingx && validTarget(player, livingx),
+         reach * reach
+      );
+      return hit != null && hit.getEntity() instanceof LivingEntity living ? living : null;
+   }
+
+   private static void bulwarkMenuGuard(ServerPlayer player, boolean active) {
+      if (!active) {
+         if (player.isUsingItem() && player.getUseItem().getItem() instanceof ArsenalShieldItem shield && shield.shieldType() == ArsenalShieldItem.Type.SUN_WAR
+            )
+          {
+            player.stopUsingItem();
+         }
+      } else {
+         ItemStack stack = equippedShield(player, ArsenalShieldItem.Type.SUN_WAR);
+         if (!stack.isEmpty() && !player.getCooldowns().isOnCooldown(stack)) {
+            boolean main = player.getMainHandItem() == stack;
+            if (main ? player.getOffhandItem().isEmpty() : player.getMainHandItem().isEmpty()) {
+               player.startUsingItem(main ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND);
+            }
+         }
+      }
+   }
+
+   private static void updateScimitarGuardModels(Player player) {
+      boolean guard = isDualScimitarGuard(player);
+      if (player.getMainHandItem().getItem() instanceof ArsenalWeaponItem main && main.kind() == WeaponKind.SCIMITAR) {
+         setFlailFlag(player.getMainHandItem(), false);
+      }
+
+      if (player.getOffhandItem().getItem() instanceof ArsenalWeaponItem off && off.kind() == WeaponKind.SCIMITAR) {
+         setFlailFlag(player.getOffhandItem(), guard);
+      }
+   }
+
+   private static boolean anyBladeStaffCooling(Player player) {
+      for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+         ItemStack stack = player.getInventory().getItem(i);
+         if (stack.getItem() instanceof ArsenalWeaponItem weapon && weapon.kind() == WeaponKind.BLADE_STAFF && player.getCooldowns().isOnCooldown(stack)) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   private static void addBladeStaffCooldown(Player player, int ticks) {
+      for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+         ItemStack stack = player.getInventory().getItem(i);
+         if (stack.getItem() instanceof ArsenalWeaponItem weapon && weapon.kind() == WeaponKind.BLADE_STAFF) {
+            player.getCooldowns().addCooldown(stack, ticks);
+         }
+      }
+   }
+
+   private static void setBladeStaffActive(Player player, boolean active) {
+      for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+         ItemStack stack = player.getInventory().getItem(i);
+         if (stack.getItem() instanceof ArsenalWeaponItem weapon && weapon.kind() == WeaponKind.BLADE_STAFF) {
+            setFlailFlag(stack, active && stack == player.getMainHandItem());
+         }
+      }
+   }
+
+   private static void setBallChainActive(Player player, boolean active) {
+      for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+         ItemStack stack = player.getInventory().getItem(i);
+         if (stack.getItem() instanceof ArsenalWeaponItem weapon && weapon.kind() == WeaponKind.BALL_AND_CHAIN) {
+            setFlailFlag(stack, active && stack == player.getMainHandItem());
+         }
+      }
+   }
+
+   private static int recoveryCooldown(Player player, ItemStack stack, int base) {
+      return ArsenalEnchantments.level(player, stack, "recovery") > 0 ? Math.max(1, base / 2) : base;
+   }
+
+   private CombatEvents() {
+   }
+
+   public static final class BallState {
+      long started;
+      long lastHeartbeat;
+      long releaseTick;
+      long nextSwing;
+      int charge;
+      boolean releasing;
+      boolean returned;
+      boolean windBoost;
+      double distance;
+      Vec3 direction;
+
+      BallState(long tick) {
+         this.started = this.lastHeartbeat = this.nextSwing = tick;
+      }
+
+      public int charge() {
+         return this.charge;
+      }
+
+      public double distance() {
+         return this.distance;
+      }
+   }
+
+   private static final class MorningStarState {
+      final long started;
+      final WeaponTier tier;
+      long lastHeartbeat;
+      boolean chimed;
+
+      MorningStarState(long started, WeaponTier tier) {
+         this.started = this.lastHeartbeat = started;
+         this.tier = tier;
+      }
+   }
+
+   private record PendingBulwarkAttack(int targetId, long gameTime, float chargeMultiplier) {
+   }
+
+   private record PendingMeleeAttack(int targetId, long gameTime, WeaponKind kind, boolean fullyCharged, int hand) {
+   }
+
+   private static final class RamState {
+      final float yaw;
+      final float pitch;
+      final float damageMultiplier;
+      long lastHeartbeat;
+      final Set<Integer> hit = new HashSet<>();
+
+      RamState(float yaw, float pitch, float damageMultiplier) {
+         this.yaw = yaw;
+         this.pitch = pitch;
+         this.damageMultiplier = damageMultiplier;
+      }
+   }
 }

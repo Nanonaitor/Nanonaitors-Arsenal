@@ -1,3 +1,9 @@
 {
-  "model": {"type":"minecraft:condition","property":"minecraft:custom_model_data","index":0,"on_true":{"type":"minecraft:model","model":"nanonaitors_arsenal:item/scimitar_guard_wood"},"on_false":{"type":"minecraft:model","model":"nanonaitors_arsenal:item/scimitar_wood"}}
+  "model": {
+    "type": "minecraft:condition",
+    "property": "minecraft:custom_model_data",
+    "index": 0,
+    "on_false": {"type": "minecraft:model", "model": "nanonaitors_arsenal:item/scimitar_wood"},
+    "on_true": {"type": "minecraft:model", "model": "nanonaitors_arsenal:item/scimitar_wood_active_port"}
+  }
 }
