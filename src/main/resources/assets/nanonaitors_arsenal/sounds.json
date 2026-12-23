@@ -1,15 +1,18 @@
 {
   "reverso_heal": {
+    "subtitle": "subtitles.nanonaitors_arsenal.reverso_heal",
     "sounds": [
       "nanonaitors_arsenal:reverso_heal"
     ]
   },
   "blade_staff_reflect": {
+    "subtitle": "subtitles.nanonaitors_arsenal.blade_staff_reflect",
     "sounds": [
       "nanonaitors_arsenal:blade_staff_reflect"
     ]
   },
   "scimitar_bash": {
+    "subtitle": "subtitles.nanonaitors_arsenal.scimitar_bash",
     "sounds": [
       "nanonaitors_arsenal:scimitar_bash"
     ]
