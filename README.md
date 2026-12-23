@@ -1,6 +1,6 @@
 # Nanonaitor's Arsenal — Forge 1.20.1
 
-Version **0.1.13**. Independent port targeting **Java 17 / Forge 47.4.18**,
+Version **0.1.14**. Independent port targeting **Java 17 / Forge 47.4.18**,
 the Forge version installed in Restless Horizons. Core mechanics are based on
 Arsenal 1.12.2, with changes ported through 2.0.37. See [PARITY-0.1.1.md](PARITY-0.1.1.md) for changes, tests and compatibility limits.
 
@@ -13,7 +13,7 @@ This branch is independent of the 1.12.2 and 26.1.2 source trees.
 
 1. Back up your test world's folder before adding a new mod.
 2. Use a **Minecraft Java 1.20.1 Forge** profile with Forge 47.4.18 or later 47.x.
-3. Copy `build/libs/nanonaitors-arsenal-1.20.1-0.1.13.jar` into that profile's `mods` folder.
+3. Copy `build/libs/nanonaitors-arsenal-1.20.1-0.1.14.jar` into that profile's `mods` folder.
 4. Do not include a 1.12.2/26.1.2 Arsenal JAR or a second version of this port.
 5. Start Minecraft and find the **Arsenal** creative tab. A new world is not required,
    but a disposable creative world is recommended for the first tests.
