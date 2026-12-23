@@ -1,5 +1,6 @@
 package com.nanonaitor.arsenal.item;
 
+import com.nanonaitor.arsenal.Text;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -51,29 +52,29 @@ public final class ArsenalShieldItem extends ShieldItem {
     @Override public void appendHoverText(ItemStack stack, TooltipContext context,
             TooltipDisplay display, Consumer<Component> lines, TooltipFlag flag) {
         if (type == Type.TARTSY) {
-            lines.accept(Component.literal("One-handed spiked assault shield.").withStyle(ChatFormatting.GOLD));
+            lines.accept(Text.of("One-handed spiked assault shield.").withStyle(ChatFormatting.GOLD));
             if (!com.nanonaitor.arsenal.client.ClientTooltip.expanded()) {
-                lines.accept(Component.literal("Hold SHIFT for details").withStyle(ChatFormatting.DARK_GRAY));
+                lines.accept(Text.of("Hold SHIFT for details").withStyle(ChatFormatting.DARK_GRAY));
                 return;
             }
-            lines.accept(Component.literal("Negates any one hit, then disables for 4 secs.").withStyle(ChatFormatting.AQUA));
-            lines.accept(Component.literal("Attack while guarding to charge forward.").withStyle(ChatFormatting.BLUE));
-            lines.accept(Component.literal("Dash: 1 sec immunity, 2 damage and Stunned for 1 sec.").withStyle(ChatFormatting.DARK_PURPLE));
-            lines.accept(Component.literal("A confirmed dash hit primes one guaranteed critical.").withStyle(ChatFormatting.RED));
+            lines.accept(Text.of("Negates any one hit, then disables for 4 secs.").withStyle(ChatFormatting.AQUA));
+            lines.accept(Text.of("Attack while guarding to charge forward.").withStyle(ChatFormatting.BLUE));
+            lines.accept(Text.of("Dash: 1 sec immunity, 2 damage and Stunned for 1 sec.").withStyle(ChatFormatting.DARK_PURPLE));
+            lines.accept(Text.of("A confirmed dash hit primes one guaranteed critical.").withStyle(ChatFormatting.RED));
             return;
         }
-        lines.accept(Component.literal("Extremely durable, two-handed bulwark; 15% passive damage reduction.").withStyle(ChatFormatting.GOLD));
+        lines.accept(Text.of("Extremely durable, two-handed bulwark; 15% passive damage reduction.").withStyle(ChatFormatting.GOLD));
         if (!com.nanonaitor.arsenal.client.ClientTooltip.expanded()) {
-            lines.accept(Component.literal("Hold SHIFT for details").withStyle(ChatFormatting.DARK_GRAY));
+            lines.accept(Text.of("Hold SHIFT for details").withStyle(ChatFormatting.DARK_GRAY));
             return;
         }
-        lines.accept(Component.literal("Can shield all directed attacks from any direction.").withStyle(ChatFormatting.AQUA));
-        lines.accept(Component.literal("Damage: 1 + armor points, scaled by attack charge. Guard and attack for a 4-block bash.").withStyle(ChatFormatting.RED));
-        lines.accept(Component.literal("Wait about 4 secs between attacks for full damage.").withStyle(ChatFormatting.YELLOW));
-        lines.accept(Component.literal("40% slower while carried; 75% slower while guarding.").withStyle(ChatFormatting.GRAY));
-        lines.accept(Component.literal("Guarding requires the opposite hand to be empty.").withStyle(ChatFormatting.DARK_RED));
-        lines.accept(Component.literal("An occupied opposite hand halves attack speed.").withStyle(ChatFormatting.DARK_RED));
-        lines.accept(Component.literal("Does not stop environmental hazards.").withStyle(ChatFormatting.DARK_GRAY));
+        lines.accept(Text.of("Can shield all directed attacks from any direction.").withStyle(ChatFormatting.AQUA));
+        lines.accept(Text.of("Damage: 1 + armor points, scaled by attack charge. Guard and attack for a 4-block bash.").withStyle(ChatFormatting.RED));
+        lines.accept(Text.of("Wait about 4 secs between attacks for full damage.").withStyle(ChatFormatting.YELLOW));
+        lines.accept(Text.of("40% slower while carried; 75% slower while guarding.").withStyle(ChatFormatting.GRAY));
+        lines.accept(Text.of("Guarding requires the opposite hand to be empty.").withStyle(ChatFormatting.DARK_RED));
+        lines.accept(Text.of("An occupied opposite hand halves attack speed.").withStyle(ChatFormatting.DARK_RED));
+        lines.accept(Text.of("Does not stop environmental hazards.").withStyle(ChatFormatting.DARK_GRAY));
     }
     private static ItemStack stackFor(Player player, InteractionHand hand) { return player.getItemInHand(hand); }
 }

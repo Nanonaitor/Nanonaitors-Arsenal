@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.1
+
+- Mexican Spanish translation, used for every Spanish language setting. English stays the default.
+- Recipe book option: turn on `unlockRecipesInBook` in the config and players get all of this mod's recipes in the vanilla recipe book when they join. Off by default.
+- The mod has its logo in the Mods menu.
+
 ## Unreleased
 
 - Fixed intermittent Blade Staff auto-attacks by removing a client/server

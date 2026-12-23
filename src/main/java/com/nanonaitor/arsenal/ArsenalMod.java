@@ -40,6 +40,7 @@ public final class ArsenalMod {
         PlayerInteractEvent.LeftClickBlock.BUS.addListener(CombatEvents::onLeftClickBlock);
         EntityJoinLevelEvent.BUS.addListener(CombatEvents::onEntityJoin);
         TickEvent.PlayerTickEvent.Post.BUS.addListener(CombatEvents::onPlayerTick);
+        net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent.BUS.addListener(com.nanonaitor.arsenal.data.RecipeBook::onLogin);
         if (FMLEnvironment.dist == Dist.CLIENT) ClientControls.register();
     }
 }

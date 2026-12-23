@@ -7,6 +7,7 @@ public final class ArsenalConfig {
     public static final ForgeConfigSpec.IntValue LONG_CHAIN_MAX_LEVEL;
     public static final ForgeConfigSpec.IntValue ROTATION_FORCE_MAX_LEVEL;
     public static final ForgeConfigSpec.DoubleValue MORNING_STAR_CHARGE_SECONDS;
+    public static final ForgeConfigSpec.BooleanValue UNLOCK_RECIPES;
     public static final ForgeConfigSpec SPEC;
 
     static {
@@ -23,6 +24,8 @@ public final class ArsenalConfig {
             "Seconds required for a Morning Star to reach full charge. The attack gains one 10% damage step per quarter charge.")
             .defineInRange("fullChargeSeconds", 2.0D, 0.25D, 60.0D);
         BUILDER.pop();
+        UNLOCK_RECIPES = BUILDER.comment("Give every player all Arsenal recipes in the vanilla recipe book when they join. Off: the book is left alone.")
+            .define("unlockRecipesInBook", false);
         SPEC = BUILDER.build();
     }
 

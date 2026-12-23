@@ -1,5 +1,6 @@
 package com.nanonaitor.arsenal.item;
 
+import com.nanonaitor.arsenal.Text;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -77,36 +78,35 @@ public class ArsenalWeaponItem extends Item {
 
     @Override public void appendHoverText(ItemStack stack, TooltipContext context,
             TooltipDisplay display, Consumer<Component> lines, TooltipFlag flag) {
-        lines.accept(Component.literal(summary()).withStyle(ChatFormatting.GOLD));
+        lines.accept(Text.of(summary()).withStyle(ChatFormatting.GOLD));
         if (!com.nanonaitor.arsenal.client.ClientTooltip.expanded()) {
-            lines.accept(Component.literal("Hold SHIFT for details").withStyle(ChatFormatting.DARK_GRAY));
+            lines.accept(Text.of("Hold SHIFT for details").withStyle(ChatFormatting.DARK_GRAY));
             return;
         }
         switch (kind) {
             case MORNING_STAR -> {
-                lines.accept(Component.literal("Each charge quarter adds +10% damage.").withStyle(ChatFormatting.GOLD));
-                lines.accept(Component.literal("Full charge: wide strike, Armor Fracture and 20% Stun chance.").withStyle(ChatFormatting.YELLOW));
-                lines.accept(Component.literal("Caps at " + tier.fractureCap + " stacks; 30 secs on mobs, 10 secs on players.").withStyle(ChatFormatting.GRAY));
+                lines.accept(Text.of("Each charge quarter adds +10% damage.").withStyle(ChatFormatting.GOLD));
+                lines.accept(Text.of("Full charge: wide strike, Armor Fracture and 20% Stun chance.").withStyle(ChatFormatting.YELLOW));
+                lines.accept(Text.of("Caps at %s stacks; 30 secs on mobs, 10 secs on players.", tier.fractureCap).withStyle(ChatFormatting.GRAY));
             }
             case SCIMITAR -> {
-                lines.accept(Component.literal("Hits inflict Weakness "
-                    + (tier.ramBreakLevel >= 3 ? "II" : "I") + " for 10 secs.")
+                lines.accept(Text.of("Hits inflict Weakness %s for 10 secs.", tier.ramBreakLevel >= 3 ? "II" : "I")
                     .withStyle(ChatFormatting.DARK_PURPLE));
-                lines.accept(Component.literal("Can attack from either hand; dual wield to auto-alternate.")
+                lines.accept(Text.of("Can attack from either hand; dual wield to auto-alternate.")
                     .withStyle(ChatFormatting.GOLD));
-                lines.accept(Component.literal("Dual wield and use to cross-guard.")
+                lines.accept(Text.of("Dual wield and use to cross-guard.")
                     .withStyle(ChatFormatting.GRAY));
             }
             case CLAWS -> {
-                lines.accept(Component.literal("Fully charged paired hits pierce invulnerability!")
+                lines.accept(Text.of("Fully charged paired hits pierce invulnerability!")
                     .withStyle(ChatFormatting.GRAY));
             }
-            case LINKED_CLAWS -> lines.accept(Component.literal("Linked to the matching main-hand claws.").withStyle(ChatFormatting.DARK_GRAY));
+            case LINKED_CLAWS -> lines.accept(Text.of("Linked to the matching main-hand claws.").withStyle(ChatFormatting.DARK_GRAY));
             case FLAIL -> {
             }
             case BATTERING_RAM -> {
-                lines.accept(Component.literal("Entity damage uses the attack charge present when the ram begins.").withStyle(ChatFormatting.YELLOW));
-                lines.accept(Component.literal(switch (tier) {
+                lines.accept(Text.of("Entity damage uses the attack charge present when the ram begins.").withStyle(ChatFormatting.YELLOW));
+                lines.accept(Text.of(switch (tier) {
                     case WOOD -> "Breaks soft terrain, foliage, wool and glass.";
                     case STONE, COPPER, GOLD -> "Also breaks planks and constructed wooden blocks.";
                     case IRON -> "Also breaks logs, cobble, clay, concrete and brickwork.";
@@ -116,22 +116,19 @@ public class ArsenalWeaponItem extends Item {
             }
             case BALL_AND_CHAIN -> {
                 int charges = tier == WeaponTier.GOLD ? 2 : 3;
-                lines.accept(Component.literal("Full charge with " + charges
-                    + " swings to pierce all armor.")
+                lines.accept(Text.of("Full charge with %s swings to pierce all armor.", charges)
                     .withStyle(ChatFormatting.GOLD));
-                lines.accept(Component.literal("An occupied offhand halves rotation speed.")
+                lines.accept(Text.of("An occupied offhand halves rotation speed.")
                     .withStyle(ChatFormatting.DARK_RED));
             }
             case BLADE_STAFF -> {
-                lines.accept(Component.literal("Empty offhand: hold attack to auto-strike at full charge.").withStyle(ChatFormatting.YELLOW));
-                lines.accept(Component.literal("Melee hits damage other enemies within "
-                    + ("sentient".equals(tier.id) ? "3" : "2")
-                    + " blocks of the target.").withStyle(ChatFormatting.GOLD));
-                lines.accept(Component.literal("Use to spin for 1 sec and reflect incoming damage before armor.").withStyle(ChatFormatting.AQUA));
-                lines.accept(Component.literal("Reflection also returns harmful effects delivered by the attack.").withStyle(ChatFormatting.DARK_PURPLE));
-                lines.accept(Component.literal("Reflected non-melee attacks Stun their attacker for 1 sec.").withStyle(ChatFormatting.DARK_PURPLE));
-                lines.accept(Component.literal("Missed reflection: 3 sec cooldown; successful reflection: 0.5 sec.").withStyle(ChatFormatting.GRAY));
-                lines.accept(Component.literal("An occupied offhand disables reflection and halves attack speed.").withStyle(ChatFormatting.DARK_RED));
+                lines.accept(Text.of("Empty offhand: hold attack to auto-strike at full charge.").withStyle(ChatFormatting.YELLOW));
+                lines.accept(Text.of("Melee hits damage other enemies within %s blocks of the target.", "sentient".equals(tier.id) ? "3" : "2").withStyle(ChatFormatting.GOLD));
+                lines.accept(Text.of("Use to spin for 1 sec and reflect incoming damage before armor.").withStyle(ChatFormatting.AQUA));
+                lines.accept(Text.of("Reflection also returns harmful effects delivered by the attack.").withStyle(ChatFormatting.DARK_PURPLE));
+                lines.accept(Text.of("Reflected non-melee attacks Stun their attacker for 1 sec.").withStyle(ChatFormatting.DARK_PURPLE));
+                lines.accept(Text.of("Missed reflection: 3 sec cooldown; successful reflection: 0.5 sec.").withStyle(ChatFormatting.GRAY));
+                lines.accept(Text.of("An occupied offhand disables reflection and halves attack speed.").withStyle(ChatFormatting.DARK_RED));
             }
         }
     }
