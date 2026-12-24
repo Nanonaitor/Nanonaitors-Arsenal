@@ -50,6 +50,7 @@ public final class ArsenalMod {
         com.nanonaitor.arsenal.combat.ScimitarCounter.register();
         var bus = net.minecraftforge.common.MinecraftForge.EVENT_BUS;
         bus.addListener((LivingAttackEvent e) -> { if (CombatEvents.onLivingAttack(e)) e.setCanceled(true); });
+        com.nanonaitor.arsenal.combat.SweepGuard.register(bus);
         bus.addListener(CombatEvents::onLivingHurt);
         bus.addListener(net.minecraftforge.eventbus.api.EventPriority.HIGHEST, CombatEvents::prepareBulwarkDamage);
         bus.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST, CombatEvents::protectStaffAtHurt);

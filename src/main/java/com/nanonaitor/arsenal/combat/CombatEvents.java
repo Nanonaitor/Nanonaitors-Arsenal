@@ -744,7 +744,7 @@ public final class CombatEvents {
         if(wall.getType()==HitResult.Type.BLOCK) {to=wall.getLocation();reach=from.distanceTo(to);}
         EntityHitResult hit = ProjectileUtil.getEntityHitResult(player, from, to,
             player.getBoundingBox().expandTowards(player.getLookAngle().scale(reach)).inflate(1.0D),
-            entity -> entity instanceof LivingEntity living && validTarget(player, living), reach * reach);
+            entity -> entity instanceof LivingEntity living && mayFight(player, living), reach * reach);
         return hit != null && hit.getEntity() instanceof LivingEntity living ? living : null;
     }
 
@@ -761,7 +761,7 @@ public final class CombatEvents {
         if(wall.getType()==HitResult.Type.BLOCK){to=wall.getLocation();reach=from.distanceTo(to);}
         EntityHitResult hit=ProjectileUtil.getEntityHitResult(player,from,to,
             player.getBoundingBox().expandTowards(to.subtract(from)).inflate(1),
-            entity -> damageOwner(entity)!=null && validTarget(player,damageOwner(entity)),reach*reach);
+            entity -> damageOwner(entity)!=null && mayFight(player,damageOwner(entity)),reach*reach);
         return hit==null?null:hit.getEntity();
     }
 
@@ -1942,7 +1942,12 @@ public final class CombatEvents {
         if (player.getOffhandItem().getItem() instanceof ArsenalShieldItem shield && shield.shieldType() == type) return player.getOffhandItem();
         return ItemStack.EMPTY;
     }
+    /** For everything that hits more than what was aimed at: it leaves the player's pets and villagers alone. */
     private static boolean validTarget(Player player, LivingEntity target) {
+        return mayFight(player, target) && !SweepGuard.isSpared(player, target);
+    }
+    /** For a hit aimed right at somebody. */
+    private static boolean mayFight(Player player, LivingEntity target) {
         return !player.isSpectator() && target != player && target.isAlive() && !target.isSpectator()
             && !player.isAlliedTo(target) && (!(target instanceof Player other)
                 || player.canHarmPlayer(other) && (player.getServer()==null || player.getServer().isPvpAllowed()));
@@ -1950,6 +1955,7 @@ public final class CombatEvents {
     /** Drops a leaving player's weapon state, so a rejoin starts clean (no stale wind-up or charge). */
     public static void onLoggedOut(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
         UUID id = event.getEntity().getUUID();
+        event.getEntity().getPersistentData().remove(TARTSY_CRIT); // a dash's critical hit does not wait for the next visit
         for (Map<UUID, ?> map : java.util.List.<Map<UUID, ?>>of(LAST_FLAIL, ACTIVE_FLAIL_SPRITES, BALLS, RAMS, RAM_KNOCKBACK,
             RAM_CRASHED, MORNING_STARS, LAST_CLAW_OFFHAND, LAST_SCIMITAR_ATTACK, PENDING_MELEE, PENDING_BULWARK,
             TARTSY_DASH_UNTIL, TARTSY_DASH_HITS, BLADE_STAFF_REFLECT_UNTIL, BLADE_STAFF_EFFECT_BASELINE,
@@ -2105,7 +2111,7 @@ public final class CombatEvents {
         if(pending==null)return;
         long now=player.level().getGameTime();
         if(now>pending.expires || player.getMainHandItem()!=pending.stack || !hasMatchingClaws(player)
-            || shieldOwnsInput(player) || !validTarget(player,pending.target) || clawTarget(player)!=pending.target
+            || shieldOwnsInput(player) || !mayFight(player,pending.target) || clawTarget(player)!=pending.target
             || !com.nanonaitor.arsenal.compat.LevelRequirements.canUse(player,pending.stack,false)) {
             CLAW_DEFERRED.remove(player);return;
         }

@@ -58,7 +58,7 @@ public final class ChainLightning {
     }
 
     private static boolean validTarget(Player attacker, LivingEntity target) {
-        return target != attacker && target.isAlive() && !target.isSpectator() && !attacker.isAlliedTo(target)
+        return !SweepGuard.isSpared(attacker, target) && target != attacker && target.isAlive() && !target.isSpectator() && !attacker.isAlliedTo(target)
             && (!(target instanceof Player other) || attacker.canHarmPlayer(other)
                 && (attacker.getServer() == null || attacker.getServer().isPvpAllowed()));
     }
